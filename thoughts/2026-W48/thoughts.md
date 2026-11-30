@@ -271,7 +271,347 @@ nmd神了
 
 chill！！！！！！！！
 
+今天去长沙国金的AJ店试一下各款球鞋的脚感
 
+定一单1元
+
+没绷住 那还干啥啊 不如躺床上睡觉
+
+还是苹果专卖店好玩
+
+我已经在这玩了一个小时iphone18promax和MacBookpro了
+
+苹果的机器还是太好用了
+
+<img src="/thoughts/2026-W48/media/2026-11-29-01.jpg" alt="11 月 29 日照片 1" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-19.jpg" alt="11 月 29 日照片 19" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-20.jpg" alt="11 月 29 日照片 20" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-21.jpg" alt="11 月 29 日照片 21" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-22.jpg" alt="11 月 29 日照片 22" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-23.jpg" alt="11 月 29 日照片 23" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-29.jpg" alt="11 月 29 日照片 29" loading="lazy" decoding="async">
+
+那算了 我找你定你还得给我准备手机 成本划不来 为了你好 就不让你那么麻烦了
+
+店里还有几个模特在这拍ootd
+
+商场里面就苹果店和特斯拉店最好玩
+
+苹果还跟罗技合作了
+
+<img src="/thoughts/2026-W48/media/2026-11-29-24.jpg" alt="11 月 29 日照片 24" loading="lazy" decoding="async">
+
+买
+
+好玩 我刚才把苹果所有的产品都玩了一遍
+
+然后在AJ专卖店把所有新球鞋都试了一遍
+
+好玩 苹果专卖店跟特斯拉专卖店真好玩
+
+一个是最新的车 一个是最新的手机 智能设备
+
+去试驾
+
+去试驾车
+
+我没驾照[擦汗]
+
+modelY
+
+这轮子真帅吧
+
+<img src="/thoughts/2026-W48/media/2026-11-29-27.jpg" alt="11 月 29 日照片 27" loading="lazy" decoding="async">
+
+OK 特斯拉 苹果 AJ专卖店都玩完了
+
+香水专卖店拿的香卡小样
+
+<img src="/thoughts/2026-W48/media/2026-11-29-25.jpg" alt="11 月 29 日照片 25" loading="lazy" decoding="async">
+
+商场里面是真好玩，商场里面什么都有
+
+就是不要去劳力士啊、浪琴啊LV店里面
+
+我去那些店里面根本没人鸟我，我只能去一些像耐克啊、阿迪、彪马。还有一些没那么奢侈程度没那么高的店，进去之后店员还会很热情的接待一下我
+
+还有什么加拿大鹅
+
+加拿大鹅、露露乐蒙。 HM 天梭
+
+不要去什么 LV 古驰劳力士，进去之后根本没人鸟我
+
+这你能忍？ 直接叫一个新来的实习生
+
+让他把店里的LV全包了
+
+震惊老员工
+
+百万英镑是吧
+
+好丑的鞋
+
+这些是人家乔丹设计师 上世纪设计的 跟现在的审美肯定不一样啊
+
+<img src="/thoughts/2026-W48/media/2026-11-29-26.jpg" alt="11 月 29 日照片 26" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-35.jpg" alt="11 月 29 日照片 35" loading="lazy" decoding="async">
+
+远处还有华为专卖店
+
+<img src="/thoughts/2026-W48/media/2026-11-29-51.jpg" alt="11 月 29 日照片 51" loading="lazy" decoding="async">
+
+还有泡泡玛特
+
+<img src="/thoughts/2026-W48/media/2026-11-29-50.jpg" alt="11 月 29 日照片 50" loading="lazy" decoding="async">
+
+好玩 真好玩
+
+加油华威 加油踹ne
+
+周末就该出来逛逛大商场
+
+这玩意还割过韭菜
+
+<img src="/thoughts/2026-W48/media/2026-11-29-04.jpg" alt="11 月 29 日照片 4" loading="lazy" decoding="async">
+
+这个是不是有个厕所指示牌的那家店
+
+等会儿进去看看泡泡玛特里面在卖啥 看看有没有人真的买
+
+看看买泡泡玛特的人都长啥样
+
+啥厕所指示牌
+
+我冲浪少 不知道
+
+噗
+
+ono
+
+不是
+
+这个价格我还不如买iPhoneDuo
+
+华为过一年价格不得腰斩
+
+<img src="/thoughts/2026-W48/media/2026-11-29-28.jpg" alt="11 月 29 日照片 28" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-30.jpg" alt="11 月 29 日照片 30" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-31.jpg" alt="11 月 29 日照片 31" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-32.jpg" alt="11 月 29 日照片 32" loading="lazy" decoding="async">
+
+[擦汗]
+
+我想去哈苏相机专卖店玩玩哈苏相机
+
+还自带游戏
+
+有游戏不是很正常
+
+[擦汗]小学生网吧这一块
+
+自己看 现场的 小学生网吧
+
+<img src="/thoughts/2026-W48/media/2026-11-29-02.jpg" alt="11 月 29 日照片 2" loading="lazy" decoding="async">
+
+跟店员说你要看那个手机
+
+给他抢过来
+
+华为智界
+
+<img src="/thoughts/2026-W48/media/2026-11-29-03.jpg" alt="11 月 29 日照片 3" loading="lazy" decoding="async">
+
+不如小米
+
+你去看看有没有小米的
+
+一般华为都开在小米旁边
+
+谁要给女朋友买拉布布的
+
+我可以代购
+
+<img src="/thoughts/2026-W48/media/2026-11-29-33.jpg" alt="11 月 29 日照片 33" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-07.jpg" alt="11 月 29 日照片 7" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-34.jpg" alt="11 月 29 日照片 34" loading="lazy" decoding="async">
+
+还有鬼灭之刃
+
+<img src="/thoughts/2026-W48/media/2026-11-29-05.jpg" alt="11 月 29 日照片 5" loading="lazy" decoding="async">
+
+这个一个不得一两千
+
+299
+
+<img src="/thoughts/2026-W48/media/2026-11-29-09.jpg" alt="11 月 29 日照片 9" loading="lazy" decoding="async">
+
+不是
+
+这他哥的一个个做的丑不垃圾的
+
+那么贵
+
+送我我都不要
+
+<img src="/thoughts/2026-W48/media/2026-11-29-06.jpg" alt="11 月 29 日照片 6" loading="lazy" decoding="async">
+
+鬼灭之刃系列一个69
+
+小手办系列都是69一个
+
+那就是70呗
+
+最经典的来了
+
+这小b玩意丑死了
+
+被割韭菜的不知道看到啥感想
+
+要是你女朋友喜欢这个呢
+
+你会给她买吗
+
+但确实丑啊
+
+资本家洗钱用的
+
+猴子还是兔子
+
+拉布布
+
+我说他这个生物的物种
+
+算猴子还是兔子
+
+拉布布
+
+就是拉布布
+
+外星人
+
+不知道一百年后的人看到会是什么想法 一千年后能超越唐三彩吗
+
+真的好丑
+
+这卖多少
+
+这是镇店之宝吧 没标价
+
+<img src="/thoughts/2026-W48/media/2026-11-29-08.jpg" alt="11 月 29 日照片 8" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-36.jpg" alt="11 月 29 日照片 36" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-37.jpg" alt="11 月 29 日照片 37" loading="lazy" decoding="async">
+
+这个大小的1299
+
+<img src="/thoughts/2026-W48/media/2026-11-29-39.jpg" alt="11 月 29 日照片 39" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-40.jpg" alt="11 月 29 日照片 40" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-41.jpg" alt="11 月 29 日照片 41" loading="lazy" decoding="async">
+
+神了
+
+金粒门 熟食区小山姆
+
+<img src="/thoughts/2026-W48/media/2026-11-29-11.jpg" alt="11 月 29 日照片 11" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-12.jpg" alt="11 月 29 日照片 12" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-13.jpg" alt="11 月 29 日照片 13" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-14.jpg" alt="11 月 29 日照片 14" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-47.jpg" alt="11 月 29 日照片 47" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-52.jpg" alt="11 月 29 日照片 52" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-53.jpg" alt="11 月 29 日照片 53" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-56.jpg" alt="11 月 29 日照片 56" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-57.jpg" alt="11 月 29 日照片 57" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-58.jpg" alt="11 月 29 日照片 58" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-59.jpg" alt="11 月 29 日照片 59" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-60.jpg" alt="11 月 29 日照片 60" loading="lazy" decoding="async">
+
+确实软 但是我毫无食欲
+
+<img src="/thoughts/2026-W48/media/2026-11-29-38.jpg" alt="11 月 29 日照片 38" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-43.jpg" alt="11 月 29 日照片 43" loading="lazy" decoding="async">
+
+冷藏酥皮泡芙 这个可以有
+
+<img src="/thoughts/2026-W48/media/2026-11-29-55.jpg" alt="11 月 29 日照片 55" loading="lazy" decoding="async">
+
+但是感觉太甜 太腻 算了
+
+最好吃的部分来了
+
+好多好多 好多好多 好多好多 零食
+
+<img src="/thoughts/2026-W48/media/2026-11-29-44.jpg" alt="11 月 29 日照片 44" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-45.jpg" alt="11 月 29 日照片 45" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-46.jpg" alt="11 月 29 日照片 46" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-54.jpg" alt="11 月 29 日照片 54" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-61.jpg" alt="11 月 29 日照片 61" loading="lazy" decoding="async">
+
+买了瓶饮料
+
+好喝，6块5的金利门奶茶不比万里木兰差
+
+<img src="/thoughts/2026-W48/media/2026-11-29-15.jpg" alt="11 月 29 日照片 15" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-42.jpg" alt="11 月 29 日照片 42" loading="lazy" decoding="async">
+
+逛完了 回家
+
+<img src="/thoughts/2026-W48/media/2026-11-29-10.jpg" alt="11 月 29 日照片 10" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-16.jpg" alt="11 月 29 日照片 16" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-17.jpg" alt="11 月 29 日照片 17" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-18.jpg" alt="11 月 29 日照片 18" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-48.jpg" alt="11 月 29 日照片 48" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-49.jpg" alt="11 月 29 日照片 49" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W48/media/2026-11-29-62.jpg" alt="11 月 29 日照片 62" loading="lazy" decoding="async">
+
+那么贵
+
+## 2026-11-30
+
+
+当你反复纠结一个人爱不爱你的时候，那就是不爱。爱是可以被感知的，就像你在炉边烤火，怎么会感受不到热呢？
+
+
+有的人恶心他比让他反过来恶心自己舒服多了
+
+昨天梦到和HSY回去一起上课了 还有LYG
 
 
 
