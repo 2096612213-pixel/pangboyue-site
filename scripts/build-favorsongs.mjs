@@ -21,6 +21,11 @@ for (const song of songs) {
 }
 pending.set('playlist.js', (await read('playlist.js')).replace(/const STREAM_REVISION = '[^']+';/, `const STREAM_REVISION = '${hash(identities.join(''))}';`));
 const value = async name => pending.get(name) ?? await read(name);
+const lyricsIndex = await read('lyrics/index.json');
+pending.set('vinyl-bridge.js', (await read('vinyl-bridge.js')).replace(
+  /const LYRICS_REVISION = '[^']+';/,
+  `const LYRICS_REVISION = '${hash(lyricsIndex)}';`
+));
 for (const [host, asset] of [
   ['vinyl-player.html','vinyl-bridge.js'],
   ['vinyl-desktop.js','vinyl-player.html'],

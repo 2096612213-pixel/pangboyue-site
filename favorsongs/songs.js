@@ -854,4 +854,5 @@ export const songs = [
   {"title":"爱的城堡 — 卓文萱","file":"2026-11-28-song-22.m4a","addedAt":"2026-11-28"},
   {"title":"理想情人 — 杨丞琳","file":"2026-11-28-song-23.m4a","addedAt":"2026-11-28"},
   {"title":"爱你 — 陈芳语","file":"2026-11-28-song-24.m4a","addedAt":"2026-11-28"},
+  {"title":"大国外交 BGM（完整版）","file":"2026-12-04-major-country-diplomacy.m4a","addedAt":"2026-12-04"},
 ];

@@ -169,6 +169,17 @@
       fail(error.message);
     }
   }
+  const LYRICS_REVISION = 'af2056e53449';
+  let lyricsIndexRequest;
+  function readLyricsIndex() {
+    if (!lyricsIndexRequest) {
+      lyricsIndexRequest = fetch('lyrics/index.json?v=' + LYRICS_REVISION).then(response => {
+        if (!response.ok) throw Error('未能读取本地歌词目录');
+        return response.json();
+      }).catch(error => { lyricsIndexRequest = null; throw error; });
+    }
+    return lyricsIndexRequest;
+  }
   async function loadTrackDetails(song, {signal, valid, revision, title, artist}) {
     // Read a tiny build-time sidecar, never a second copy of the full song.
     const details = new AbortController();
@@ -197,10 +208,31 @@
         showCover();
       }
       if (revision !== timelineRevision) return;
-      const rows = meta.lyrics ? await parseAndCheckLyrics(meta.lyrics) : [];
-      if (!valid()) return;
-      if (rows.length) installLyrics(rows, false); else statusLine('正在寻找这首歌的歌词…');
-      await beginLyricsMatching(rows, meta.embedded || null);
+      const index = await readLyricsIndex();
+      if (!valid() || revision !== timelineRevision) return;
+      const entry = index[song.file];
+      const local = entry?.audioHash === meta.sourceHash ? entry : null;
+      let text = meta.lyrics || meta.embedded?.plain || '';
+      if (local?.file) {
+        const response = await fetch('lyrics/' + local.file, {signal: details.signal});
+        if (!response.ok) throw Error('未能读取本地歌词文件');
+        text = await response.text();
+      }
+      if (!valid() || revision !== timelineRevision) return;
+      let rows = LyricTimeline.parse(text, duration || Infinity);
+      if (!local?.file && meta.embedded?.entries) {
+        rows = LyricTimeline.normalize(EmbeddedLyrics.lines(meta.embedded.entries, rows), duration || Infinity);
+      }
+      if (rows.length) {
+        lyricSourceInfo = {type: 'local-LRC', timing: local?.status};
+        installLyrics(rows, false);
+        syncFromMedia();
+        setLyricsStatus(local?.status === 'estimated' ? '本地歌词 · 时间为估算' : '本地歌词', local?.source || '');
+      } else {
+        const message = local?.status === 'instrumental' ? '纯音乐' : '暂无本地歌词';
+        statusLine(message);
+        setLyricsStatus(message);
+      }
     } catch (error) {
       if (valid() && revision === timelineRevision) {
         statusLine('暂未加载歌词，先听听旋律。');

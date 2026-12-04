@@ -214,5 +214,33 @@ sound check mind check
 
 如果哪一天 我们再见面 时间会不会 倒退一点
 
+## 2026-12-04
+
+<video controls playsinline preload="none" width="852" height="480" poster="/thoughts/2026-W49/media/2026-12-04-marvel-intro-poster.jpg" aria-label="漫威片头">
+  <source src="/thoughts/2026-W49/media/2026-12-04-marvel-intro.mp4?v=a3ee99f55832" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W49/media/2026-12-04-marvel-intro.mp4?v=a3ee99f55832">打开视频</a>观看。
+</video>
+
+感觉老黄说的话好苍白无力啊
+
+<video controls playsinline preload="none" width="640" height="360" poster="/thoughts/2026-W49/media/2026-12-04-wechat-01-poster.jpg" aria-label="12 月 4 日微信视频 1">
+  <source src="/thoughts/2026-W49/media/2026-12-04-wechat-01.mp4?v=d1853e065ad6" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W49/media/2026-12-04-wechat-01.mp4?v=d1853e065ad6">打开视频</a>观看。
+</video>
+
+<video controls playsinline preload="none" width="640" height="360" poster="/thoughts/2026-W49/media/2026-12-04-wechat-02-poster.jpg" aria-label="12 月 4 日微信视频 2">
+  <source src="/thoughts/2026-W49/media/2026-12-04-wechat-02.mp4?v=7474f57382f4" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W49/media/2026-12-04-wechat-02.mp4?v=7474f57382f4">打开视频</a>观看。
+</video>
+
+吓哭了 这机械原理老师这么说 真的害怕 他这么说感觉应该是要考的非常难了
+
+正常说法，就是担心有的人照抄答案，最后还骂娘
+
+国会的听证很有意思
+
+美国人不说官话，都是大白话
+
+
 
 
