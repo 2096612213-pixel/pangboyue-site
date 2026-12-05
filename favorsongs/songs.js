@@ -855,4 +855,13 @@ export const songs = [
   {"title":"理想情人 — 杨丞琳","file":"2026-11-28-song-23.m4a","addedAt":"2026-11-28"},
   {"title":"爱你 — 陈芳语","file":"2026-11-28-song-24.m4a","addedAt":"2026-11-28"},
   {"title":"大国外交 BGM（完整版）","file":"2026-12-04-major-country-diplomacy.m4a","addedAt":"2026-12-04"},
+  {"title":"17岁女生的温柔 — 李宗盛","file":"2026-12-05-17sui.m4a","addedAt":"2026-12-05"},
+  {"title":"丝路 — 梁静茹","file":"2026-12-05-si-lu.mp3","addedAt":"2026-12-05"},
+  {"title":"没有如果 — 梁静茹","file":"2026-12-05-mei-you-ru-guo.mp3","addedAt":"2026-12-05"},
+  {"title":"寓言 — 张韶涵","file":"2026-12-05-yu-yan.mp3","addedAt":"2026-12-05"},
+  {"title":"我谁也不怪 — Sweety","file":"2026-12-05-wo-shui-ye-bu-guai.mp3","addedAt":"2026-12-05"},
+  {"title":"Sunshine In the Rain — BWO","file":"2026-12-05-sunshine-in-the-rain.mp3","addedAt":"2026-12-05"},
+  {"title":"日不落 — 蔡依林","file":"2026-12-05-ri-bu-luo.mp3","addedAt":"2026-12-05"},
+  {"title":"东风破 — 周杰伦","file":"2026-12-05-dong-feng-po.mp3","addedAt":"2026-12-05"},
+  {"title":"17岁女生的温柔 — Sweety","file":"2026-12-05-17sui-sweety.mp3","addedAt":"2026-12-05"},
 ];

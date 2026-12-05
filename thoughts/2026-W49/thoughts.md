@@ -241,6 +241,77 @@ sound check mind check
 
 美国人不说官话，都是大白话
 
+## 2026-12-05
+
+
+<img src="/thoughts/2026-W49/media/2026-12-05-01.jpg" alt="山脊与江畔城市夜景" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-02.jpg" alt="群山前的城市灯火" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-03.jpg" alt="云层下的江面与城区" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-04.jpg" alt="远山和夜色中的街区" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-05.jpg" alt="树影旁的江岸灯火" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-06.jpg" alt="树枝后方的桥与城区" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-07.jpg" alt="枝干间的城市天际线" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-08.jpg" alt="树梢上方的夜云" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-09.jpg" alt="山坡草木与江面灯火" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-10.jpg" alt="泉井的石栏和水质提示牌" width="3024" height="4032" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-11.jpg" alt="山坡与枝丫间的高楼" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-12.jpg" alt="灯光下的石栏和墙上碑刻" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-13.jpg" alt="清风泉介绍牌" width="3024" height="4032" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-14.jpg" alt="枝头果实与远处城市" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-15.jpg" alt="山路围栏与夜景" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-16.jpg" alt="石栏围起的泉井" width="3024" height="4032" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-17.jpg" alt="从索道下眺望城市" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-18.jpg" alt="枝丫间的高楼夜景" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-19.jpg" alt="林间远眺江岸灯火" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-20.jpg" alt="夜云下的树枝剪影" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-21.jpg" alt="石头和黄花围成的小水池" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-22.jpg" alt="灯光下通往树林的石阶" width="3024" height="4032" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-23.jpg" alt="铺有落叶的石阶" width="3024" height="4032" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-24.jpg" alt="树干旁的江岸夜景" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-25.jpg" alt="林间石阶与落叶" width="3024" height="4032" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-26.jpg" alt="路灯照亮的山路" width="3024" height="4032" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-27.jpg" alt="山路旁的石阶与亭子" width="3024" height="4032" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-28.jpg" alt="草丛中的兔子和蘑菇摆件" width="3024" height="4032" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-29.jpg" alt="黄花环绕的小池塘" width="4032" height="3024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-30.jpg" alt="白粉色运动鞋侧面" width="3024" height="4032" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-31.jpg" alt="落叶旁的一双运动鞋" width="3024" height="4032" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W49/media/2026-12-05-32.jpg" alt="白色运动鞋内侧" width="3024" height="4032" loading="lazy" decoding="async">
+
+旁边过去一个姐弟和妈妈 他妈说喜欢一个人就是有毛病才喜欢
+
+天上的云上一直有条绿线 反应了半天才反应过来是有人用大功率激光笔照云层
+
 
 
 
