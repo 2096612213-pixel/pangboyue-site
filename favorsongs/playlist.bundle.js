@@ -1173,7 +1173,7 @@ let selectionRevision = 0;
 let desktopState = 'idle';
 let currentCard = null;
 let mobileRepeat = preferences.get().repeatOne;
-let mobileVolume = 1;
+
 // A round uses stable source filenames, independent of display order.
 class ShuffleQueue {
   constructor(ids) { this.ids = [...ids]; this.enabled = false; this.pending = []; this.seen = new Set(); this.history = []; this.cursor = -1; }
@@ -1181,21 +1181,37 @@ class ShuffleQueue {
   round(last) { this.pending = [...this.ids]; for (let i=this.pending.length-1;i>0;i--) { const j=this.randomBelow(i+1); [this.pending[i],this.pending[j]]=[this.pending[j],this.pending[i]]; } if (this.pending.length>1 && this.pending[0]===last) { const j=1+this.randomBelow(this.pending.length-1); [this.pending[0],this.pending[j]]=[this.pending[j],this.pending[0]]; } this.seen.clear(); }
   enable(current) { this.enabled=true; this.history=[]; this.cursor=-1; this.round(null); if (current) this.choose(current); }
   choose(id, history=true) { if (!this.enabled || !this.ids.includes(id)) return; if (!this.seen.has(id)) {this.seen.add(id); this.pending=this.pending.filter(x=>x!==id);} if (history && this.history[this.cursor]!==id) {this.history=this.history.slice(0,this.cursor+1);this.history.push(id);this.cursor=this.history.length-1;} }
+  peek(current) {
+    if (this.cursor < this.history.length - 1) return this.history[this.cursor + 1];
+    if (!this.pending.length) this.round(current);
+    return this.pending[0];
+  }
   next(current, restart=false) { if (!this.ids.length) return null; if(this.cursor<this.history.length-1) return this.history[++this.cursor]; if (!this.pending.length) { if(!restart) return null; this.round(current); } const id=this.pending.shift(); this.choose(id); return id; }
   previous() { return this.cursor>0 ? this.history[--this.cursor] : null; }
 }
 const shuffle = new ShuffleQueue(addedSongs.map(song => song.file));
 let shuffleEnabled = false;
-const shuffleIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 18h3c4 0 6-12 10-12h4M16 21h5v-5M4 6h3c2 0 3 2 4 4m2 4c1 2 2 4 4 4h4"/></svg>';
 function updateShuffleButtons() { document.querySelectorAll('.shuffle-button').forEach(b=>b.setAttribute('aria-pressed', String(shuffleEnabled))); desktopPlayer?.setShuffle?.(shuffleEnabled); }
-function toggleShuffle() { shuffleEnabled=!shuffleEnabled; if (shuffleEnabled) shuffle.enable(songs[activeIndex]?.file); else shuffle.enabled=false; preferences.update({shuffle: shuffleEnabled}); updateShuffleButtons(); }
+function toggleShuffle() {
+  shuffleEnabled = !shuffleEnabled;
+  if (shuffleEnabled) {
+    shuffle.enable(songs[activeIndex]?.file);
+    if (flowLayout.matches) {
+      mobileRepeat = false;
+      preferences.update({repeatOne:false});
+    }
+  } else shuffle.enabled = false;
+  preferences.update({shuffle:shuffleEnabled});
+  updateShuffleButtons();
+  refreshMobileControls();
+}
 function navigateTrack(direction, automatic=false) {
   const current=songs[activeIndex]?.file; let target;
-  if (shuffleEnabled) target=direction<0 ? shuffle.previous() : shuffle.next(current,!automatic);
+  if (shuffleEnabled) target=direction<0 ? shuffle.previous() : shuffle.next(current, flowLayout.matches || !automatic);
   else if (songs.length && (!automatic || activeIndex+1<songs.length)) target=songs[(activeIndex+direction+songs.length)%songs.length]?.file;
   if (!target) return;
   const song=addedSongs.find(s=>s.file===target); if (!song) return;
-  if (flowLayout.matches) { const i=songs.findIndex(s=>s.file===target); cards.get(i)?.startPlayer?.(); }
+  if (flowLayout.matches) selectMobileSong(song);
   else selectDesktopSong(song,{navigation:true});
 }
 
@@ -1212,7 +1228,7 @@ function rememberDesktopPreferences(detail) {
 }
 function flushPreferences() {
   preferences.update({query: document.querySelector('#song-query').value, sort: sortMode});
-  if (flowLayout.matches) cards.get(activeIndex)?.savePlayer?.();
+  if (flowLayout.matches) saveMobilePosition(true);
   else desktopPlayer?.save();
 }
 addEventListener('pagehide', flushPreferences);
@@ -1273,7 +1289,6 @@ async function selectDesktopSong(song, {restore = false, navigation = false} = {
     }
   }
   const revision = ++selectionRevision;
-  for (const card of cards.values()) card.querySelector('audio')?.pause();
   const same = songs[activeIndex]?.file === song.file;
   activeIndex = songs.indexOf(song);
   if (!same || restore) desktopState = restore ? 'paused' : 'loading';
@@ -1301,12 +1316,23 @@ async function selectDesktopSong(song, {restore = false, navigation = false} = {
   }
 }
 flowLayout.addEventListener('change', () => {
-  cards.get(activeIndex)?.savePlayer?.();
+  saveMobilePosition(true);
+  if (mobileSong && 'mediaSession' in navigator) {
+    for (const action of ['play','pause','nexttrack','previoustrack']) {
+      try { navigator.mediaSession.setActionHandler(action, null); } catch {}
+    }
+  }
+  mobileSong = null;
+  ++mobileRequest;
+  pendingSeek = 0;
+  media.pause(); media.removeAttribute('src'); media.load();
+  dock.hidden = true;
+  document.body.classList.remove('mobile-selected');
   desktopPlayer?.save();
   selectionRevision++;
   desktopPlayer?.destroy(); desktopPlayer = null;
   releaseDesktopAudio();
-  for (const card of cards.values()) {card.querySelector('audio')?.pause();card.remove();}
+  for (const card of cards.values()) card.remove();
   cards.clear(); activeIndex = -1; rowsNeedLayout = true;
   currentCard?.remove(); currentCard = null;
   document.body.classList.remove('vinyl-selected');
@@ -1335,6 +1361,184 @@ function dimensions() {
   };
 }
 
+const dock = document.querySelector('#mobile-deck');
+new ResizeObserver(() => {
+  if (!dock.hidden) document.body.style.setProperty('--mobile-deck-height', dock.offsetHeight + 'px');
+}).observe(dock);
+const media = dock.querySelector('audio');
+const nowLabel = dock.querySelector('.mobile-now');
+const nextLabel = dock.querySelector('.mobile-up-next');
+const repeatButton = dock.querySelector('[data-mode="repeat"]');
+const volumeControl = dock.querySelector('.mobile-volume');
+const retryButton = dock.querySelector('.mobile-retry');
+let mobileSong = null;
+let pendingSeek = 0;
+let lastPositionSave = 0;
+let mobileRequest = 0;
+let volumeContext, gain, connectingVolume;
+const isiOS = /iP(ad|hone|od)/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+function refreshMobileControls() {
+  if (!mobileSong) return;
+  repeatButton.setAttribute('aria-pressed', String(mobileRepeat));
+  media.loop = mobileRepeat;
+  const id = shuffleEnabled ? shuffle.peek(mobileSong.file) : null;
+  const next = mobileRepeat ? mobileSong : shuffleEnabled
+    ? addedSongs[additionOrder.get(id)] : songs[activeIndex + 1];
+  nextLabel.textContent = mobileRepeat ? '单曲循环 · ' + mobileSong.title
+    : next ? '下一首 · ' + next.title : '已是最后一首';
+}
+
+function saveMobilePosition(force) {
+  if (!mobileSong || preferences.get().file !== mobileSong.file || pendingSeek || media.readyState < 1) return;
+  if (force || performance.now() - lastPositionSave >= 5000) {
+    lastPositionSave = performance.now();
+    preferences.update({position: media.ended ? 0 : media.currentTime});
+  }
+}
+function syncMobileRow() {
+  if (!mobileSong) return;
+  const button = cards.get(activeIndex)?.querySelector('.load-play');
+  if (!button) return;
+  const playing = !media.paused && !media.ended;
+  button.querySelector('.play-triangle').textContent = playing ? 'Ⅱ' : '▶';
+  button.querySelector('.play-time').textContent = playing ? '暂停' : '播放';
+  button.setAttribute('aria-label', (playing ? '暂停 ' : '播放 ') + mobileSong.title);
+  button.setAttribute('aria-pressed', String(playing));
+}
+function playMobile() {
+  const request = ++mobileRequest;
+  if (volumeContext && volumeContext.state !== 'running') volumeContext.resume().catch(() => {});
+  media.play().catch(error => {
+    if (request === mobileRequest && error.name !== 'AbortError') retryButton.hidden = false;
+  });
+}
+function loadMobileSource(position, autoplay) {
+  ++mobileRequest;
+  pendingSeek = position;
+  retryButton.hidden = true;
+  media.preload = autoplay ? 'auto' : 'none';
+  media.src = audioPath(mobileSong);
+  if (autoplay) playMobile();
+}
+function selectMobileSong(song, autoplay = true) {
+  if (mobileSong === song) {
+    if (autoplay && media.error) loadMobileSource(pendingSeek || media.currentTime || 0, true);
+    else if (autoplay) playMobile();
+    return;
+  }
+  saveMobilePosition(true);
+  const old = mobileSong && cards.get(activeIndex);
+  old?.classList.remove('is-playing-row');
+  const previous = old?.querySelector('.load-play');
+  if (previous) {
+    previous.querySelector('.play-triangle').textContent = '▶';
+    previous.querySelector('.play-time').textContent = '播放';
+    previous.setAttribute('aria-label', '播放 ' + mobileSong?.title);
+    previous.setAttribute('aria-pressed', 'false');
+  }
+  if (!mobileSong && 'mediaSession' in navigator) {
+    const actions = {play:playMobile, pause:() => media.pause(), nexttrack:() => navigateTrack(1), previoustrack:() => navigateTrack(-1)};
+    for (const [action, handler] of Object.entries(actions)) {
+      try { navigator.mediaSession.setActionHandler(action, handler); } catch {}
+    }
+  }
+  mobileSong = song;
+  rememberSelection(song);
+  shuffle.choose(song.file);
+  activeIndex = songs.indexOf(song);
+  cards.get(activeIndex)?.classList.add('is-playing-row');
+  nowLabel.textContent = song.title;
+  media.setAttribute('aria-label', song.title);
+  dock.hidden = false;
+  document.body.classList.add('mobile-selected');
+  if (shuffleEnabled && mobileRepeat) {
+    mobileRepeat = false;
+    preferences.update({repeatOne:false});
+  }
+  refreshMobileControls();
+  loadMobileSource(preferences.get().position, autoplay);
+  if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
+    const [title, ...artist] = song.title.split('—');
+    navigator.mediaSession.metadata = new MediaMetadata({title:title.trim(), artist:artist.join('—').trim()});
+  }
+}
+media.addEventListener('loadedmetadata', () => {
+  if (pendingSeek && Number.isFinite(media.duration))
+    media.currentTime = Math.min(pendingSeek, Math.max(0, media.duration - .1));
+  pendingSeek = 0;
+});
+media.addEventListener('timeupdate', () => saveMobilePosition(false));
+media.addEventListener('seeked', () => saveMobilePosition(true));
+media.addEventListener('pause', () => { saveMobilePosition(true); syncMobileRow(); });
+media.addEventListener('play', () => {
+  if (volumeContext && volumeContext.state !== 'running') volumeContext.resume().catch(() => {});
+  syncMobileRow();
+});
+media.addEventListener('playing', () => { retryButton.hidden = true; syncMobileRow(); });
+media.addEventListener('ended', () => {
+  if (!mobileSong || !media.ended) return;
+  saveMobilePosition(true);
+  syncMobileRow();
+  if (!mobileRepeat) navigateTrack(1, true);
+});
+media.addEventListener('error', () => { if (mobileSong) retryButton.hidden = false; });
+retryButton.addEventListener('click', () => loadMobileSource(pendingSeek || media.currentTime || 0, true));
+repeatButton.addEventListener('click', () => {
+  mobileRepeat = !mobileRepeat;
+  if (mobileRepeat && shuffleEnabled) toggleShuffle();
+  preferences.update({repeatOne: mobileRepeat});
+  refreshMobileControls();
+});
+dock.querySelector('.shuffle-button').addEventListener('click', toggleShuffle);
+dock.querySelector('[data-step="previous"]').addEventListener('click', () => navigateTrack(-1));
+dock.querySelector('[data-step="next"]').addEventListener('click', () => navigateTrack(1));
+
+function applyMobileVolume() {
+  const level = Number(volumeControl.value);
+  if (!isiOS && !gain) {
+    media.volume = level;
+    if (Math.abs(media.volume - level) < .001) return;
+  }
+  // iOS reserves the media element's volume for hardware. Apply gain to this
+  // element's output only after the listener actually uses the volume control.
+  try {
+    if (gain) {
+      gain.gain.value = level;
+      if (volumeContext.state !== 'running') volumeContext.resume().catch(() => {});
+      return;
+    }
+    if (connectingVolume) return;
+    const Context = window.AudioContext || window.webkitAudioContext;
+    volumeContext ||= new Context();
+    // Keep the native output connected until WebKit grants the audio session.
+    connectingVolume = volumeContext.resume().then(() => {
+      const output = volumeContext.createGain();
+      output.gain.value = Number(volumeControl.value);
+      output.connect(volumeContext.destination);
+      volumeContext.createMediaElementSource(media).connect(output);
+      gain = output;
+    }).catch(showSystemVolume).finally(() => { connectingVolume = null; });
+  } catch { showSystemVolume(); }
+}
+function showSystemVolume() {
+  if (gain) gain.gain.value = 1;
+  volumeControl.hidden = true;
+  dock.querySelector('.system-volume').hidden = false;
+}
+volumeControl.addEventListener('input', applyMobileVolume);
+media.addEventListener('volumechange', () => {
+  if (!gain && !isiOS) volumeControl.value = String(media.volume);
+});
+
+// Keep scrolling and range drags native, while suppressing Safari's page zoom.
+for (const type of ['gesturestart','gesturechange','dblclick']) {
+  document.addEventListener(type, event => {
+    if (flowLayout.matches && event.cancelable) event.preventDefault();
+  }, {passive:false});
+}
+
 function makeCard(song, index) {
   const card = document.createElement('div');
   card.className = 'song';
@@ -1350,102 +1554,17 @@ function makeCard(song, index) {
 
   const player = document.createElement('div');
   player.className = 'player';
-  let audio;
   // Keep unplayed rows lightweight: no native media element or source until play.
   const playButton = document.createElement('button');
   playButton.type = 'button';
   playButton.className = 'load-play';
   playButton.setAttribute('aria-label', `播放 ${song.title}`);
   playButton.innerHTML = '<span class="play-triangle">▶</span><span class="play-time">0:00 / 0:00</span><span class="play-progress"></span><span class="play-volume">◖</span><span class="play-more">⋮</span>';
-  async function startSong(autoplay = true) {
-    if (!flowLayout.matches) { selectDesktopSong(song); return; }
-    if (audio) { if (autoplay) { if (audio.error) audio.load(); try { await audio.play(); } catch {} } return; }
-    shuffle.choose(song.file);
-    rememberSelection(song);
-    const index = songs.indexOf(song);
-    cards.get(activeIndex)?.querySelector('audio')?.pause();
-    activeIndex = index;
-    audio = document.createElement('audio');
-    audio.controls = true; audio.preload = autoplay ? 'auto' : 'none'; audio.loop = mobileRepeat;
-    audio.volume = mobileVolume;
-    let pendingPosition = preferences.get().position;
-    const applyPosition = () => {
-      if (pendingPosition > 0 && Number.isFinite(audio.duration)) {
-        audio.currentTime = Math.min(pendingPosition, Math.max(0, audio.duration - .1));
-      }
-      pendingPosition = 0;
-    };
-    audio.addEventListener('loadedmetadata', applyPosition, {once: true});
-    let lastSave = 0;
-    const savePosition = force => {
-      if (preferences.get().file !== song.file || pendingPosition > 0 || audio.readyState < 1) return;
-      if (force || performance.now() - lastSave >= 5000) {
-        lastSave = performance.now(); preferences.update({position: audio.ended ? 0 : audio.currentTime});
-      }
-    };
-    card.savePlayer = () => savePosition(true);
-    audio.addEventListener('timeupdate', () => savePosition(false));
-    for (const type of ['pause','seeked','ended']) audio.addEventListener(type, () => savePosition(true));
-    card.classList.add('mobile-active');
-    audio.setAttribute('aria-label', song.title);
-    const repeat = document.createElement('button');
-    repeat.type = 'button'; repeat.className = 'mobile-repeat';
-    repeat.setAttribute('aria-label', '单曲循环'); repeat.setAttribute('aria-pressed', String(mobileRepeat));
-    repeat.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/><path d="M11 10l1-1v6m-1 0h2"/></svg>';
-    repeat.addEventListener('click', () => {
-      mobileRepeat = !mobileRepeat; audio.loop = mobileRepeat;
-      preferences.update({repeatOne: mobileRepeat});
-      repeat.setAttribute('aria-pressed', String(mobileRepeat));
-    });
-    const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'mobile-retry'; retry.textContent = '重试播放'; retry.hidden = true;
-    retry.addEventListener('click', () => { if (audio.error) audio.load(); audio.play().catch(() => { retry.hidden = false; }); });
-    audio.addEventListener('error', () => { retry.hidden = false; });
-    audio.addEventListener('playing', () => { retry.hidden = true; });
-    audio.addEventListener('play', () => {
-      shuffle.choose(song.file);
-      for (const card of cards.values()) {
-        const other = card.querySelector('audio');
-        if (other && other !== audio) other.pause();
-      }
-      for (const c of cards.values()) c.classList.toggle('mobile-active', c === card);
-      audio.loop = mobileRepeat; repeat.setAttribute('aria-pressed', String(mobileRepeat));
-      if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
-        const [title, ...artist] = song.title.split('—');
-        navigator.mediaSession.metadata = new MediaMetadata({title: title.trim(), artist: artist.join('—').trim()});
-        navigator.mediaSession.setActionHandler('play', () => { audio.play().catch(() => {}); });
-        navigator.mediaSession.setActionHandler('pause', () => audio.pause());
-      }
-      rememberSelection(song);
-      activeIndex = songs.indexOf(song); scheduleRender();
-    });
-    audio.addEventListener('ended', () => {
-      if (activeIndex === songs.indexOf(song) && !mobileRepeat) navigateTrack(1, true);
-      scheduleRender();
-    });
-    audio.src = audioPath(song);
-    const random = document.createElement('button'); random.type='button'; random.className='mobile-repeat shuffle-button'; random.setAttribute('aria-label','随机播放'); random.innerHTML=shuffleIcon; random.addEventListener('click',toggleShuffle);
-    const next = document.createElement('button'); next.type='button'; next.className='mobile-repeat'; next.setAttribute('aria-label','下一首'); next.textContent='▶|'; next.addEventListener('click',()=>navigateTrack(1));
-    const prev = document.createElement('button'); prev.type='button'; prev.className='mobile-repeat'; prev.setAttribute('aria-label','上一首'); prev.textContent='|◀'; prev.addEventListener('click',()=>navigateTrack(-1));
-    const controls = document.createElement('div'); controls.className = 'mobile-transport';
-    const volume = document.createElement('input'); volume.type = 'range'; volume.className = 'mobile-volume';
-    volume.min = '0'; volume.max = '1'; volume.step = '0.01'; volume.value = String(mobileVolume);
-    volume.setAttribute('aria-label', '音量');
-    volume.addEventListener('input', () => {
-      mobileVolume = Number(volume.value);
-      for (const item of cards.values()) {
-        const other = item.querySelector('audio'); if (other) other.volume = mobileVolume;
-        const slider = item.querySelector('.mobile-volume'); if (slider) slider.value = volume.value;
-      }
-    });
-    audio.addEventListener('volumechange', () => { mobileVolume = audio.volume; volume.value = String(mobileVolume); });
-    controls.append(prev, repeat, random, next, volume);
-    playButton.replaceWith(audio); player.append(controls, retry); updateShuffleButtons();
-    render();
-    if (autoplay) try { await audio.play(); } catch { retry.hidden = false; }
-  }
-  playButton.addEventListener('click', () => startSong(true));
-  card.restorePlayer = () => startSong(false);
-  card.startPlayer = () => startSong(true);
+  playButton.addEventListener('click', () => {
+    if (!flowLayout.matches) selectDesktopSong(song);
+    else if (mobileSong === song && !media.paused) media.pause();
+    else selectMobileSong(song);
+  });
   card.addEventListener('click', event => {
     if (!flowLayout.matches && !event.target.closest('button,audio')) selectDesktopSong(song);
   });
@@ -1658,6 +1777,7 @@ function sortPlaylist(mode, resetScroll = true) {
   document.querySelector('#sort-added').setAttribute('aria-pressed', String(mode === 'added'));
   searchStatus.textContent = mode === 'pinyin' ? '已按歌名拼音 A–Z 排序。' : '已按添加时间排序（最早 → 最新）。';
   render();
+  refreshMobileControls();
   if (resetScroll) scrollPlaylist(0);
 }
 document.querySelector('#sort-pinyin').addEventListener('click', () => sortPlaylist('pinyin'));
@@ -1839,12 +1959,7 @@ qualityControl.addEventListener('change', () => {
   if (!flowLayout.matches) {
     if (['playing','preparing','spinningUp','movingArm','loweringStylus','loading'].includes(desktopState)) { desktopPlayer?.save(); selectDesktopSong(songs[activeIndex], {navigation:true}); }
   } else {
-    const audio = cards.get(activeIndex)?.querySelector('audio');
-    if (!audio) return;
-    const playing = !audio.paused, position = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
-    audio.addEventListener('loadedmetadata', () => { if (position > 0) audio.currentTime = Math.min(position, Math.max(0, audio.duration - .1)); }, {once:true});
-    audio.src = audioPath(songs[activeIndex]); audio.load();
-    if (playing) audio.play().catch(() => {});
+    if (mobileSong) loadMobileSource(pendingSeek || media.currentTime || 0, !media.paused);
   }
 });
 
@@ -1855,7 +1970,7 @@ function restoreSavedSelection() {
   const index = songs.findIndex(song => song.file === saved.file);
   if (index < 0) return;
   activeIndex = index; searchIndex = index;
-  if (flowLayout.matches) { render(); cards.get(index)?.restorePlayer(); }
+  if (flowLayout.matches) { render(); selectMobileSong(songs[index], false); }
   else selectDesktopSong(songs[index], {restore: true});
   if (flowLayout.matches) requestAnimationFrame(() => {
     const target = cards.get(index);
@@ -1872,7 +1987,9 @@ function applyStoredPreferences() {
     else shuffle.enabled = false;
     updateShuffleButtons();
   }
-  mobileRepeat = saved.repeatOne;
+  mobileRepeat = saved.repeatOne && !(flowLayout.matches && shuffleEnabled);
+  if (flowLayout.matches && saved.repeatOne !== mobileRepeat) preferences.update({repeatOne:mobileRepeat});
+  refreshMobileControls();
   audioQuality = saved.quality; qualityControl.value = audioQuality;
   if (sortMode !== saved.sort) sortPlaylist(saved.sort, false);
   searchInput.value = saved.query;

@@ -97,3 +97,22 @@
 }
 
 @media(max-width:1000px){.title .star{color:#c8a97e}.sort-buttons button[aria-pressed="true"]{background:#c8a97e24;border-color:#c8a97e55;color:#e1caa8}}
+
+#mobile-deck {display:none}
+@media (max-width:1000px) {
+ html,body,.playlist-viewport {touch-action:pan-y}
+ button,select,input[type=search],audio {touch-action:manipulation}
+ .audio-quality select {font-size:16px}
+ #mobile-deck:not([hidden]) {position:fixed;z-index:22;inset:auto 0 0;display:grid;gap:4px;padding:8px 12px calc(6px + env(safe-area-inset-bottom));background:#19191c;border-top:1px solid #49433b;color:#eee}
+ .mobile-now,.mobile-up-next {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}
+ .mobile-now {font-size:15px}
+ .mobile-up-next,.system-volume {font-size:12px;color:#c6bba9}
+ #mobile-deck audio {display:block;width:100%;height:36px}
+ #mobile-deck .mobile-transport {margin:0}
+ #mobile-deck .mobile-transport button {padding:0 6px;min-height:44px;white-space:nowrap;color:#ddd;background:#2a2a2d;border:1px solid #ffffff28;border-radius:6px;font:inherit;font-size:13px}
+ #mobile-deck button[aria-pressed=true] {color:#ffe0ab;background:#55432c;border-color:#be9b64}
+ #mobile-deck .mobile-volume {max-width:none;min-width:32px;height:44px;touch-action:none}
+ .mobile-selected .playlist-viewport {bottom:var(--mobile-deck-height,150px)}
+ .mobile-selected .song-alphabet:not(.is-dragging) {top:calc(190px + (100% - 190px - var(--mobile-deck-height,150px))/2);height:clamp(1px,calc(100% - 198px - var(--mobile-deck-height,150px)),486px)}
+ .song.is-playing-row {background:#c8a97e12!important;box-shadow:inset 2px 0 #c8a97e}
+}

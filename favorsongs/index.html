@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 
 <head>
-  <link rel="modulepreload" href="playlist.bundle.js?v=f473094fed40">
+  <link rel="modulepreload" href="playlist.bundle.js?v=95e81b7b0915">
   <meta name="description" content="庞博约最爱的歌曲列表与播放器。">
   <link rel="canonical" href="https://pangboyue.com/favorsongs/">
   <link rel="icon" type="image/x-icon" href="../favicon.ico">
@@ -471,6 +471,25 @@
 
 @media(max-width:1000px){.title .star{color:#c8a97e}.sort-buttons button[aria-pressed="true"]{background:#c8a97e24;border-color:#c8a97e55;color:#e1caa8}}
 
+#mobile-deck {display:none}
+@media (max-width:1000px) {
+ html,body,.playlist-viewport {touch-action:pan-y}
+ button,select,input[type=search],audio {touch-action:manipulation}
+ .audio-quality select {font-size:16px}
+ #mobile-deck:not([hidden]) {position:fixed;z-index:22;inset:auto 0 0;display:grid;gap:4px;padding:8px 12px calc(6px + env(safe-area-inset-bottom));background:#19191c;border-top:1px solid #49433b;color:#eee}
+ .mobile-now,.mobile-up-next {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}
+ .mobile-now {font-size:15px}
+ .mobile-up-next,.system-volume {font-size:12px;color:#c6bba9}
+ #mobile-deck audio {display:block;width:100%;height:36px}
+ #mobile-deck .mobile-transport {margin:0}
+ #mobile-deck .mobile-transport button {padding:0 6px;min-height:44px;white-space:nowrap;color:#ddd;background:#2a2a2d;border:1px solid #ffffff28;border-radius:6px;font:inherit;font-size:13px}
+ #mobile-deck button[aria-pressed=true] {color:#ffe0ab;background:#55432c;border-color:#be9b64}
+ #mobile-deck .mobile-volume {max-width:none;min-width:32px;height:44px;touch-action:none}
+ .mobile-selected .playlist-viewport {bottom:var(--mobile-deck-height,150px)}
+ .mobile-selected .song-alphabet:not(.is-dragging) {top:calc(190px + (100% - 190px - var(--mobile-deck-height,150px))/2);height:clamp(1px,calc(100% - 198px - var(--mobile-deck-height,150px)),486px)}
+ .song.is-playing-row {background:#c8a97e12!important;box-shadow:inset 2px 0 #c8a97e}
+}
+
 /* Consent is local to this visit until the user explicitly accepts. */
 .playlist-consent {
   position: fixed; z-index: 100; left: 24px; bottom: max(24px, env(safe-area-inset-bottom));
@@ -530,6 +549,20 @@
   <div class="vinyl-stage" id="vinyl-stage">
     <div class="vinyl-idle"><small>MY LISTENING ROOM</small><strong>把喜欢的歌，再听一遍。</strong><p>从右侧选一首，让旋律和歌词慢慢展开。</p></div>
   </div>
+  <section id="mobile-deck" aria-label="当前播放器" hidden>
+    <strong class="mobile-now"></strong>
+    <div class="mobile-up-next" aria-live="polite"></div>
+    <audio controls preload="none"></audio>
+    <div class="mobile-transport">
+      <button type="button" data-step="previous" aria-label="上一首">上一首</button>
+      <button type="button" class="shuffle-button" aria-label="随机播放" aria-pressed="false">随机</button>
+      <button type="button" data-mode="repeat" aria-label="单曲循环" aria-pressed="false">单曲</button>
+      <button type="button" data-step="next" aria-label="下一首">下一首</button>
+      <input class="mobile-volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="音量">
+      <span class="system-volume" hidden>用音量键调节</span>
+    </div>
+    <button class="mobile-retry" type="button" hidden>重试播放</button>
+  </section>
   <div class="playlist-viewport" id="playlist-viewport">
   <main class="page">
 
@@ -576,7 +609,7 @@
     <button class="playlist-consent-allow" id="allow-playlist-storage" type="button">允许存储</button>
   </aside>
 
-  <script type="module" src="playlist.bundle.js?v=f473094fed40"></script>
+  <script type="module" src="playlist.bundle.js?v=95e81b7b0915"></script>
 </body>
 
 </html>
