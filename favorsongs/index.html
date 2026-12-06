@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 
 <head>
-  <link rel="modulepreload" href="playlist.bundle.js?v=95e81b7b0915">
+  <link rel="modulepreload" href="playlist.bundle.js?v=119187783596">
   <meta name="description" content="庞博约最爱的歌曲列表与播放器。">
   <link rel="canonical" href="https://pangboyue.com/favorsongs/">
   <link rel="icon" type="image/x-icon" href="../favicon.ico">
@@ -447,7 +447,12 @@
  .vinyl-stage {right:var(--stage-right);left:var(--gutter)}
 }
 @media (max-width:1000px) {
- .song-search {display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;left:12px;width:calc(100% - 24px);top:8px}
+ /* Keep the toolbar, scrollable list and player in separate hit-test regions. */
+ body {display:grid;grid-template: auto minmax(0,1fr) auto / minmax(0,1fr)}
+ .song-search {grid-area:1/1;position:relative;inset:auto;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;width:100%;padding:8px 12px;background:#0f0f0f}
+ .song-search::before {content:none}
+ .playlist-viewport {grid-area:2/1;position:relative;inset:auto;min-height:0}
+ .song-alphabet:not(.is-dragging) {grid-area:2/1;position:relative;align-self:center;inset:auto;transform:none;height:min(486px,calc(100% - 12px))}
  .search-glass,.search-status,.audio-quality,.sort-buttons {grid-column:1 / -1;margin:0}
  .search-glass {min-height:44px;border-radius:6px;padding:0 12px;background:#171718;box-shadow:none}
  .search-glass input {padding:10px 0;font-size:16px}
@@ -455,7 +460,7 @@
  .audio-quality select {border-radius:5px}
  .sort-buttons {display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px}
  .sort-buttons button {grid-column:span 6;border-radius:6px;min-height:40px;box-shadow:none}
- .page {padding-top:220px!important}
+ .page {padding-top:24px!important}
  .songs {--card-height:92px;--card-gap:0px}
  .songs.is-flow-list {gap:0}
  .songs.is-flow-list .song {flex:0 0 auto;min-height:92px;height:auto;padding:10px 12px;border:0;border-bottom:1px solid #ffffff16;border-radius:0;background:transparent}
@@ -466,7 +471,7 @@
  .mobile-transport .mobile-repeat {flex:0 0 40px;width:40px;height:34px;margin:0;border-radius:10px}
  .mobile-volume {flex:1 1 55px;min-width:40px;max-width:100px;height:32px;margin:0 0 0 3px;accent-color:#d3b589;cursor:pointer}
  .song.mobile-active {background:#c8a97e12!important;box-shadow:inset 2px 0 #c8a97e}
- .song-alphabet {top:calc(190px + (100svh - 190px)/2);height:min(486px,calc(100svh - 200px))}
+
 }
 
 @media(max-width:1000px){.title .star{color:#c8a97e}.sort-buttons button[aria-pressed="true"]{background:#c8a97e24;border-color:#c8a97e55;color:#e1caa8}}
@@ -476,17 +481,33 @@
  html,body,.playlist-viewport {touch-action:pan-y}
  button,select,input[type=search],audio {touch-action:manipulation}
  .audio-quality select {font-size:16px}
- #mobile-deck:not([hidden]) {position:fixed;z-index:22;inset:auto 0 0;display:grid;gap:4px;padding:8px 12px calc(6px + env(safe-area-inset-bottom));background:#19191c;border-top:1px solid #49433b;color:#eee}
+ #mobile-deck:not([hidden]) {grid-area:3/1;position:relative;z-index:22;display:grid;gap:4px;padding:8px 12px calc(6px + env(safe-area-inset-bottom));background:#19191c;border-top:1px solid #49433b;color:#eee}
  .mobile-now,.mobile-up-next {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}
  .mobile-now {font-size:15px}
  .mobile-up-next,.system-volume {font-size:12px;color:#c6bba9}
  #mobile-deck audio {display:block;width:100%;height:36px}
- #mobile-deck .mobile-transport {margin:0}
+ #mobile-deck .mobile-transport {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 6px;margin:0}
  #mobile-deck .mobile-transport button {padding:0 6px;min-height:44px;white-space:nowrap;color:#ddd;background:#2a2a2d;border:1px solid #ffffff28;border-radius:6px;font:inherit;font-size:13px}
  #mobile-deck button[aria-pressed=true] {color:#ffe0ab;background:#55432c;border-color:#be9b64}
- #mobile-deck .mobile-volume {max-width:none;min-width:32px;height:44px;touch-action:none}
- .mobile-selected .playlist-viewport {bottom:var(--mobile-deck-height,150px)}
- .mobile-selected .song-alphabet:not(.is-dragging) {top:calc(190px + (100% - 190px - var(--mobile-deck-height,150px))/2);height:clamp(1px,calc(100% - 198px - var(--mobile-deck-height,150px)),486px)}
+ #mobile-deck .mobile-volume {
+   --thumb-size:24px;grid-column:1/-1;width:100%;height:52px;min-width:0;max-width:none;
+   padding:0;margin:0;appearance:none;-webkit-appearance:none;background:transparent;touch-action:none;
+ }
+ .mobile-volume::-webkit-slider-runnable-track {
+   height:8px;border-radius:4px;background:linear-gradient(to right,#d3b589 var(--volume-fill,100%),#545155 0);
+ }
+ .mobile-volume::-webkit-slider-thumb {
+   -webkit-appearance:none;width:var(--thumb-size);height:var(--thumb-size);margin-top:-8px;
+   border-radius:50%;background:#eed5ab;border:1px solid #9b805a;
+ }
+ .mobile-volume::-moz-range-track {height:8px;border-radius:4px;background:#545155}
+ .mobile-volume::-moz-range-progress {height:8px;border-radius:4px;background:#d3b589}
+ .mobile-volume::-moz-range-thumb {width:var(--thumb-size);height:var(--thumb-size);border:0;border-radius:50%;background:#eed5ab}
+ #mobile-deck .system-volume {grid-column:1/-1}
+ @media (orientation:landscape) and (min-width:560px) {
+   #mobile-deck .mobile-transport {grid-template-columns:repeat(4,auto) minmax(150px,1fr)}
+   #mobile-deck .mobile-volume,#mobile-deck .system-volume {grid-column:5}
+ }
  .song.is-playing-row {background:#c8a97e12!important;box-shadow:inset 2px 0 #c8a97e}
 }
 
@@ -533,11 +554,11 @@
 <body>
 
     <form class="song-search" id="song-search" role="search" aria-label="搜索歌单">
-      <div class="search-glass">
+      <label class="search-glass" for="song-query">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5" stroke-linecap="round"/></svg>
         <input id="song-query" type="search" aria-label="搜索歌名或歌手" aria-describedby="search-status" placeholder="搜歌名或歌手，Enter 跳转" autocomplete="off" enterkeyhint="search">
         <span class="search-enter" aria-hidden="true">Enter ↵</span>
-      </div>
+      </label>
       <p class="search-status" id="search-status" role="status" aria-live="polite">搜索只定位歌曲，点击播放按钮开始听。</p>
       <label class="audio-quality">音质 <select id="audio-quality" aria-label="播放音质"><option value="smooth">流畅 · 省流量</option><option value="original">原音质</option></select></label>
       <div class="sort-buttons" role="group" aria-label="歌单排序">
@@ -609,7 +630,7 @@
     <button class="playlist-consent-allow" id="allow-playlist-storage" type="button">允许存储</button>
   </aside>
 
-  <script type="module" src="playlist.bundle.js?v=95e81b7b0915"></script>
+  <script type="module" src="playlist.bundle.js?v=119187783596"></script>
 </body>
 
 </html>

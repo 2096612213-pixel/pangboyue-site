@@ -69,7 +69,7 @@ function syncAlphabet(listTop, stride) {
     return;
   }
   letterNavigation = null;
-  const edge = matchMedia('(max-width: 1000px)').matches ? 216 : 266;
+  const edge = flowLayout.matches ? scrollViewport.getBoundingClientRect().top + 8 : 266;
   const position = scrollPosition();
   const atBottom = position.top + position.height >= position.scrollHeight - 2;
   let first = atBottom ? songs.length - 1 : Math.max(0, Math.min(songs.length - 1, Math.floor((edge - listTop + 1) / stride)));
@@ -256,7 +256,6 @@ flowLayout.addEventListener('change', () => {
   pendingSeek = 0;
   media.pause(); media.removeAttribute('src'); media.load();
   dock.hidden = true;
-  document.body.classList.remove('mobile-selected');
   desktopPlayer?.save();
   selectionRevision++;
   desktopPlayer?.destroy(); desktopPlayer = null;
@@ -291,9 +290,6 @@ function dimensions() {
 }
 
 const dock = document.querySelector('#mobile-deck');
-new ResizeObserver(() => {
-  if (!dock.hidden) document.body.style.setProperty('--mobile-deck-height', dock.offsetHeight + 'px');
-}).observe(dock);
 const media = dock.querySelector('audio');
 const nowLabel = dock.querySelector('.mobile-now');
 const nextLabel = dock.querySelector('.mobile-up-next');
@@ -381,7 +377,6 @@ function selectMobileSong(song, autoplay = true) {
   nowLabel.textContent = song.title;
   media.setAttribute('aria-label', song.title);
   dock.hidden = false;
-  document.body.classList.add('mobile-selected');
   if (shuffleEnabled && mobileRepeat) {
     mobileRepeat = false;
     preferences.update({repeatOne:false});
@@ -426,6 +421,7 @@ dock.querySelector('[data-step="next"]').addEventListener('click', () => navigat
 
 function applyMobileVolume() {
   const level = Number(volumeControl.value);
+  volumeControl.style.setProperty('--volume-fill', level * 100 + '%');
   if (!isiOS && !gain) {
     media.volume = level;
     if (Math.abs(media.volume - level) < .001) return;
@@ -456,9 +452,30 @@ function showSystemVolume() {
   volumeControl.hidden = true;
   dock.querySelector('.system-volume').hidden = false;
 }
+// Start anywhere within the full-height slider and keep tracking outside it.
+function setVolumeFromPointer(event) {
+  const rect = volumeControl.getBoundingClientRect();
+  const radius = parseFloat(getComputedStyle(volumeControl).getPropertyValue('--thumb-size')) / 2;
+  const fraction = (event.clientX - rect.left - radius) / (rect.width - 2 * radius);
+  volumeControl.value = String(Math.max(0, Math.min(1, fraction)));
+  applyMobileVolume();
+}
+volumeControl.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  event.preventDefault();
+  volumeControl.focus({preventScroll:true});
+  volumeControl.setPointerCapture(event.pointerId);
+  setVolumeFromPointer(event);
+});
+volumeControl.addEventListener('pointermove', event => {
+  if (volumeControl.hasPointerCapture(event.pointerId)) setVolumeFromPointer(event);
+});
 volumeControl.addEventListener('input', applyMobileVolume);
 media.addEventListener('volumechange', () => {
-  if (!gain && !isiOS) volumeControl.value = String(media.volume);
+  if (!gain && !isiOS) {
+    volumeControl.value = String(media.volume);
+    volumeControl.style.setProperty('--volume-fill', media.volume * 100 + '%');
+  }
 });
 
 // Keep scrolling and range drags native, while suppressing Safari's page zoom.
@@ -603,6 +620,18 @@ render();
 const searchForm = document.querySelector('#song-search');
 const searchInput = document.querySelector('#song-query');
 const searchStatus = document.querySelector('#search-status');
+// Mobile browsers can retarget a tap in toolbar padding to the nearest button
+// in the list. Use the physical touch point before the synthetic click is sent.
+document.addEventListener('touchstart', event => {
+  if (!flowLayout.matches || event.touches.length !== 1) return;
+  const {clientX, clientY} = event.touches[0];
+  const hit = document.elementFromPoint(clientX, clientY);
+  if (!searchForm.contains(hit)) return;
+  if (!hit.closest('label,input,select,button') || !searchForm.contains(event.target)) {
+    if (event.cancelable) event.preventDefault();
+  }
+}, {capture:true, passive:false});
+
 const SONG_SEARCH_DATA = {}; // generated at build
 let searchSongs = createSongSearch(songs, SONG_SEARCH_DATA);
 let searchGeneration = 0;
@@ -753,7 +782,7 @@ function jumpToLetter(letter) {
   const { height, gap } = dimensions();
   const listOrigin = dragBounds?.listOrigin ?? listContentTop();
   const top = listOrigin + (flowLayout.matches && cards.get(index) ? cards.get(index).offsetTop : index * (height + gap));
-  const edge = matchMedia('(max-width: 1000px)').matches ? 216 : 266;
+  const edge = flowLayout.matches ? 8 : 266;
   const position = scrollPosition();
   const target = Math.max(0, Math.min(top - edge, position.scrollHeight - position.height));
   letterNavigation = { letter, top: target, until: performance.now() + 800 };
