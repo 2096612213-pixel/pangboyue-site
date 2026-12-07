@@ -17,15 +17,16 @@
     :root {
       color-scheme: dark;
       --bg: #000000;
-      --bar: rgba(18, 18, 20, 0.84);
-      --surface: #141416;
-      --surface-hover: #1f1f23;
+      --bar: rgba(0, 0, 0, 0.86);
+      --surface-hover: #19191d;
       --ink: #ffffff;
       --secondary: #8e8e93;
-      --muted: #48484a;
-      --line: #2c2c2e;
-      --accent: #ff453a;
+      --muted: #3d3d40;
+      --line: #242427;
+      --year-red: #ff3b30;
+      --month-red: rgba(255, 82, 71, 0.72);
       --amber: #ff9f0a;
+      --container-width: min(1240px, calc(100% - 64px));
       font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
     }
 
@@ -47,7 +48,7 @@
 
     a { color: inherit; text-decoration: none; }
 
-    /* Sticky Apple Calendar-style top header */
+    /* Sticky top header: big red centered year, bottom edge aligns with first month's top edge */
     .cal-header {
       position: sticky;
       top: 0;
@@ -55,29 +56,25 @@
       background: var(--bar);
       -webkit-backdrop-filter: saturate(180%) blur(20px);
       backdrop-filter: saturate(180%) blur(20px);
-      border-bottom: 1px solid var(--line);
     }
 
     .cal-header-inner {
-      max-width: 780px;
+      width: var(--container-width);
       margin: 0 auto;
-      padding: calc(10px + env(safe-area-inset-top)) 20px 12px;
-    }
-
-    .cal-top-row {
-      display: flex;
+      padding: calc(14px + env(safe-area-inset-top)) 0 0;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
       align-items: center;
-      justify-content: space-between;
       gap: 12px;
-      min-height: 36px;
     }
 
     .back-link {
+      justify-self: start;
       display: inline-flex;
       align-items: center;
       gap: 5px;
       min-height: 36px;
-      color: var(--accent);
+      color: var(--year-red);
       font-size: 16px;
       font-weight: 500;
       letter-spacing: -0.01em;
@@ -94,52 +91,32 @@
       margin-right: 1px;
     }
 
-    .back-link:hover { opacity: 0.85; }
-
-    .header-meta {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      font-size: 14px;
-      color: var(--secondary);
-    }
+    .back-link:hover { opacity: 0.82; }
 
     .active-year {
-      color: var(--accent);
-      font-weight: 500;
+      grid-column: 2;
+      margin: 0;
+      text-align: center;
+      color: var(--year-red);
+      font-size: clamp(36px, 4.4vw, 52px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1;
       font-variant-numeric: tabular-nums;
     }
 
-    .cal-title-row {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 12px;
-      margin-top: 2px;
-    }
-
-    .active-month {
-      margin: 0;
-      font-size: clamp(28px, 6vw, 36px);
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      line-height: 1.15;
-      color: var(--ink);
-    }
-
-    .page-subtitle {
-      margin: 0;
-      font-size: 13px;
+    .site-section-name {
+      justify-self: end;
+      font-size: 14px;
       color: var(--secondary);
-      font-weight: 400;
       white-space: nowrap;
     }
 
     /* Continuous vertical scroll calendar feed */
     .cal-main {
-      max-width: 780px;
+      width: var(--container-width);
       margin: 0 auto;
-      padding: 14px 20px calc(92px + env(safe-area-inset-bottom));
+      padding: 0 0 calc(88px + env(safe-area-inset-bottom));
     }
 
     .status {
@@ -152,51 +129,40 @@
     .months-feed {
       display: flex;
       flex-direction: column;
-      gap: 26px;
+      gap: 24px;
     }
 
     .month-block {
-      scroll-margin-top: 112px;
+      scroll-margin-top: 84px;
     }
 
+    /* Virtual horizontal extension line from month's top edge meets year's bottom edge */
     .month-heading {
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
       margin: 0 0 10px;
-      padding-bottom: 8px;
+      padding: 0 0 8px;
       border-bottom: 1px solid var(--line);
-      font-size: 20px;
-      font-weight: 700;
+      text-align: left;
+      font-size: clamp(20px, 2.1vw, 24px);
+      font-weight: 650;
       letter-spacing: -0.02em;
-      color: var(--ink);
+      line-height: 1;
+      color: var(--month-red);
       font-variant-numeric: tabular-nums;
-    }
-
-    .month-block.is-current-month .month-heading {
-      color: var(--accent);
-    }
-
-    .month-year-tag {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--secondary);
     }
 
     .week-grid {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 8px 6px;
+      gap: 10px 14px;
     }
 
     .week-cell {
       position: relative;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
-      min-height: 78px;
-      padding: 8px 4px 10px;
+      min-height: 62px;
+      padding: 8px 10px;
       border-radius: 14px;
       border: 1px solid transparent;
       text-align: center;
@@ -215,79 +181,50 @@
     }
 
     a.week-cell:active {
-      transform: scale(0.96);
+      transform: scale(0.97);
     }
 
     a.week-cell:focus-visible,
     .back-link:focus-visible,
     .dock-btn:focus-visible {
-      outline: 2px solid var(--accent);
+      outline: 2px solid var(--year-red);
       outline-offset: 2px;
     }
 
-    .week-num {
-      display: grid;
-      place-items: center;
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      font-size: 21px;
+    .week-label {
+      display: inline-flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 2px;
+      padding: 7px 16px;
+      border-radius: 999px;
+      font-size: clamp(19px, 1.85vw, 23px);
       font-weight: 600;
-      line-height: 1;
+      line-height: 1.1;
       color: var(--ink);
-    }
-
-    .week-unit {
-      margin-top: 3px;
-      font-size: 11px;
-      line-height: 1.2;
-      color: var(--secondary);
       white-space: nowrap;
     }
 
-    .week-dot {
-      width: 6px;
-      height: 6px;
-      margin-top: 5px;
-      border-radius: 50%;
-      background: transparent;
+    .week-suffix {
+      font-size: 0.84em;
+      font-weight: 500;
     }
 
-    /* Written week indicator */
-    .week-cell.is-written .week-dot {
-      background: #636366;
-    }
-
-    /* Current week (Apple Calendar red circle) */
-    .week-cell.is-current .week-num {
-      background: var(--accent);
+    /* Current week (Apple Calendar red pill) */
+    .week-cell.is-current .week-label {
+      background: var(--year-red);
       color: #ffffff;
       font-weight: 700;
-    }
-
-    .week-cell.is-current .week-unit {
-      color: #ffb3ae;
     }
 
     /* Last read week highlight */
     .week-cell.is-last-read {
       background: rgba(255, 159, 10, 0.11);
-      border-color: rgba(255, 159, 10, 0.45);
+      border-color: rgba(255, 159, 10, 0.48);
     }
 
-    .week-cell.is-last-read .week-dot {
-      width: 14px;
-      border-radius: 999px;
-      background: var(--amber);
-    }
-
-    .week-cell.is-last-read .week-unit {
-      color: #ffd080;
-    }
-
-    /* Has saved reading scroll position */
-    .week-cell.has-progress:not(.is-last-read) .week-dot {
-      background: var(--amber);
+    .week-cell.is-last-read:not(.is-current) .week-label {
+      color: #ffd488;
     }
 
     /* Unwritten week */
@@ -295,13 +232,9 @@
       cursor: default;
     }
 
-    .week-cell.is-unwritten .week-num {
+    .week-cell.is-unwritten .week-label {
       color: var(--muted);
       font-weight: 500;
-    }
-
-    .week-cell.is-unwritten .week-unit {
-      color: #3a3a3c;
     }
 
     /* Subtle pulse when jumping to a week */
@@ -321,16 +254,16 @@
       right: 0;
       bottom: 0;
       z-index: 30;
-      background: var(--bar);
+      background: rgba(16, 16, 18, 0.86);
       -webkit-backdrop-filter: saturate(180%) blur(20px);
       backdrop-filter: saturate(180%) blur(20px);
       border-top: 1px solid var(--line);
     }
 
     .cal-dock-inner {
-      max-width: 780px;
+      width: var(--container-width);
       margin: 0 auto;
-      padding: 8px 20px calc(8px + env(safe-area-inset-bottom));
+      padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
       display: grid;
       grid-template-columns: 1fr auto 1fr;
       align-items: center;
@@ -345,14 +278,14 @@
       border: 0;
       border-radius: 8px;
       background: transparent;
-      color: var(--accent);
+      color: var(--year-red);
       font: inherit;
       font-size: 16px;
       font-weight: 500;
       cursor: pointer;
     }
 
-    .dock-btn:hover { background: rgba(255, 69, 58, 0.12); }
+    .dock-btn:hover { background: rgba(255, 59, 48, 0.12); }
 
     .dock-btn-right {
       justify-self: end;
@@ -361,12 +294,6 @@
 
     .dock-btn-right:hover { background: rgba(255, 159, 10, 0.12); }
 
-    .dock-btn:disabled {
-      color: var(--muted);
-      cursor: default;
-      background: transparent;
-    }
-
     .dock-summary {
       font-size: 13px;
       color: var(--secondary);
@@ -374,15 +301,37 @@
       font-variant-numeric: tabular-nums;
     }
 
-    @media (max-width: 520px) {
-      .cal-header-inner { padding: calc(8px + env(safe-area-inset-top)) 14px 10px; }
-      .cal-main { padding: 12px 12px calc(86px + env(safe-area-inset-bottom)); }
-      .cal-dock-inner { padding: 6px 14px calc(6px + env(safe-area-inset-bottom)); }
-      .week-grid { gap: 6px 2px; }
-      .week-cell { min-height: 74px; padding: 6px 2px 8px; border-radius: 12px; }
-      .week-num { width: 36px; height: 36px; font-size: 19px; }
-      .week-unit { font-size: 10px; }
+    @media (max-width: 720px) {
+      :root {
+        --container-width: calc(100% - 28px);
+      }
+      .cal-header-inner {
+        padding-top: calc(10px + env(safe-area-inset-top));
+      }
+      .site-section-name {
+        font-size: 12px;
+      }
+      .week-grid {
+        gap: 8px 4px;
+      }
+      .week-cell {
+        min-height: 54px;
+        padding: 6px 2px;
+        border-radius: 11px;
+      }
+      .week-label {
+        padding: 6px 8px;
+        font-size: 16px;
+      }
       .dock-btn { font-size: 15px; }
+    }
+
+    @media (max-width: 420px) {
+      .site-section-name { display: none; }
+      .week-label {
+        padding: 5px 6px;
+        font-size: 15px;
+      }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -397,17 +346,9 @@
 <body>
   <header class="cal-header">
     <div class="cal-header-inner">
-      <div class="cal-top-row">
-        <a class="back-link" href="../index.html">主页</a>
-        <div class="header-meta">
-          <span class="active-year" id="active-year"></span>
-          <span>各种想法与认识</span>
-        </div>
-      </div>
-      <div class="cal-title-row">
-        <h1 class="active-month" id="active-month">周记</h1>
-        <p class="page-subtitle" id="page-subtitle">按每周首日归月</p>
-      </div>
+      <a class="back-link" href="../index.html">主页</a>
+      <h1 class="active-year" id="active-year">2026年</h1>
+      <span class="site-section-name">各种想法与认识</span>
     </div>
   </header>
 
@@ -429,7 +370,6 @@
     import { createThoughtsPreferences, mountStorageConsent } from './preferences.js?v=20261207-1';
 
     const DAY_MS = 86400000;
-    const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 
     const byId = id => document.getElementById(id);
     const mondayOffset = date => (date.getUTCDay() + 6) % 7;
@@ -495,7 +435,6 @@
       const latestEntryMonday = recordedMondays[recordedMondays.length - 1];
       const rangeEndBase = Math.max(latestEntryMonday, currentMonday);
       const rangeEndDate = new Date(rangeEndBase);
-      // Extend through the end of the latest month so the final month grid feels complete.
       const endOfLastMonth = Date.UTC(rangeEndDate.getUTCFullYear(), rangeEndDate.getUTCMonth() + 1, 0);
 
       // Group every ISO week strictly by the month of its first day (Monday).
@@ -520,7 +459,6 @@
       const cellByWeekId = new Map();
       const monthSections = [];
       const fragment = document.createDocumentFragment();
-      let prevYear = null;
 
       for (const group of monthsMap.values()) {
         const section = document.createElement('section');
@@ -532,13 +470,6 @@
         const heading = document.createElement('h2');
         heading.className = 'month-heading';
         heading.textContent = `${group.month}月`;
-        if (prevYear === null || group.year !== prevYear) {
-          const yearTag = document.createElement('span');
-          yearTag.className = 'month-year-tag';
-          yearTag.textContent = `${group.year}年`;
-          heading.append(yearTag);
-          prevYear = group.year;
-        }
 
         const grid = document.createElement('div');
         grid.className = 'week-grid';
@@ -563,19 +494,15 @@
             cell.setAttribute('aria-current', 'date');
           }
 
-          const num = document.createElement('span');
-          num.className = 'week-num';
-          num.textContent = String(item.week);
+          const label = document.createElement('span');
+          label.className = 'week-label';
+          label.append(String(item.week));
+          const suffix = document.createElement('span');
+          suffix.className = 'week-suffix';
+          suffix.textContent = '周';
+          label.append(suffix);
 
-          const unit = document.createElement('span');
-          unit.className = 'week-unit';
-          unit.textContent = `第${item.week}周`;
-
-          const dot = document.createElement('span');
-          dot.className = 'week-dot';
-          dot.setAttribute('aria-hidden', 'true');
-
-          cell.append(num, unit, dot);
+          cell.append(label);
           grid.append(cell);
           cellByWeekId.set(item.id, cell);
         }
@@ -598,26 +525,21 @@
       function applyReadingMarkers() {
         const state = prefs.get();
         for (const cell of cellByWeekId.values()) {
-          cell.classList.remove('is-last-read', 'has-progress');
-          const wid = cell.dataset.week;
-          const pos = state.positions[wid];
-          if (pos && pos.scrollY > 40) {
-            cell.classList.add('has-progress');
-          }
+          cell.classList.remove('is-last-read');
         }
 
         if (state.lastWeek && cellByWeekId.has(state.lastWeek)) {
           const lastCell = cellByWeekId.get(state.lastWeek);
           lastCell.classList.add('is-last-read');
           const weekNum = Number(state.lastWeek.split('-W')[1]);
-          jumpLastBtn.textContent = `上次 · 第${weekNum}周`;
+          jumpLastBtn.textContent = `上次 · ${weekNum}周`;
           jumpLastBtn.hidden = false;
         } else {
           jumpLastBtn.hidden = true;
         }
       }
 
-      function updateStickyHeader() {
+      function updateStickyYear() {
         const headerBottom = document.querySelector('.cal-header').getBoundingClientRect().bottom;
         let active = monthSections[0];
         for (const section of monthSections) {
@@ -629,10 +551,7 @@
           }
         }
         if (active) {
-          const y = active.dataset.year;
-          const m = Number(active.dataset.month);
-          byId('active-year').textContent = `${y}年`;
-          byId('active-month').textContent = MONTH_NAMES[m - 1] || `${m}月`;
+          byId('active-year').textContent = `${active.dataset.year}年`;
         }
       }
 
@@ -641,7 +560,7 @@
         if (scrollTicking) return;
         scrollTicking = true;
         requestAnimationFrame(() => {
-          updateStickyHeader();
+          updateStickyYear();
           scrollTicking = false;
         });
       }, { passive: true });
@@ -659,7 +578,7 @@
             : fallbackWeek;
         const targetCell = cellByWeekId.get(targetWeek);
         scrollToCell(targetCell, { behavior: 'auto', flash });
-        updateStickyHeader();
+        updateStickyYear();
       }
 
       jumpCurrentBtn.addEventListener('click', () => {
@@ -676,8 +595,6 @@
       applyReadingMarkers();
       requestAnimationFrame(() => locateInitialWeek());
 
-      // When navigating back from week.html via browser back button (bfcache),
-      // refresh the saved lastWeek marker and scroll to it.
       window.addEventListener('pageshow', event => {
         if (!event.persisted) return;
         const freshPrefs = createThoughtsPreferences(validWeekIds);
@@ -689,7 +606,7 @@
         applyReadingMarkers();
         if (freshLast && cellByWeekId.has(freshLast)) {
           scrollToCell(cellByWeekId.get(freshLast), { behavior: 'auto' });
-          updateStickyHeader();
+          updateStickyYear();
         }
       });
 
