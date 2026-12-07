@@ -1,189 +1,714 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta name="description" content="按周阅读庞博约的想法、认识与日记。">
+  <meta name="description" content="按月与周浏览庞博约的想法、认识与日记。">
   <link rel="canonical" href="https://pangboyue.com/thoughts/">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#000000">
   <link rel="icon" type="image/x-icon" href="../favicon.ico">
   <link rel="icon" type="image/png" sizes="16x16" href="../assets/icons/site-icon-v2-16.png">
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/icons/site-icon-v2-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
   <title>各种想法与认识 | 庞博约</title>
+  <link rel="stylesheet" href="preferences.css?v=20261207-1">
   <style>
     :root {
-      color-scheme: light dark;
-      --page:#f5f5f7; --surface:#fff; --ink:#1d1d1f; --secondary:#67676e;
-      --quiet:#8b8b93; --line:#e3e3e8; --band:#f4f4f7; --hover:#eaeaf0;
-      --accent:#bc3027; --current:#fff0ec; --current-hover:#ffe3dc;
-      font:16px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;
+      color-scheme: dark;
+      --bg: #000000;
+      --bar: rgba(18, 18, 20, 0.84);
+      --surface: #141416;
+      --surface-hover: #1f1f23;
+      --ink: #ffffff;
+      --secondary: #8e8e93;
+      --muted: #48484a;
+      --line: #2c2c2e;
+      --accent: #ff453a;
+      --amber: #ff9f0a;
+      font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
     }
-    @media (prefers-color-scheme:dark) {
-      :root {
-        --page:#131315; --surface:#1c1c1e; --ink:#f5f5f7; --secondary:#b0b0b8;
-        --quiet:#86868e; --line:#39393d; --band:#2a2a2e; --hover:#36363b;
-        --accent:#ff8176; --current:#3c2728; --current-hover:#4b2d2e;
+
+    * { box-sizing: border-box; }
+
+    html {
+      background: var(--bg);
+      color: var(--ink);
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    /* Sticky Apple Calendar-style top header */
+    .cal-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--bar);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .cal-header-inner {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: calc(10px + env(safe-area-inset-top)) 20px 12px;
+    }
+
+    .cal-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 36px;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 36px;
+      color: var(--accent);
+      font-size: 16px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+    }
+
+    .back-link::before {
+      content: "";
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-left: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      transform: rotate(45deg);
+      margin-right: 1px;
+    }
+
+    .back-link:hover { opacity: 0.85; }
+
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 14px;
+      color: var(--secondary);
+    }
+
+    .active-year {
+      color: var(--accent);
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cal-title-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 2px;
+    }
+
+    .active-month {
+      margin: 0;
+      font-size: clamp(28px, 6vw, 36px);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      color: var(--ink);
+    }
+
+    .page-subtitle {
+      margin: 0;
+      font-size: 13px;
+      color: var(--secondary);
+      font-weight: 400;
+      white-space: nowrap;
+    }
+
+    /* Continuous vertical scroll calendar feed */
+    .cal-main {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 14px 20px calc(92px + env(safe-area-inset-bottom));
+    }
+
+    .status {
+      margin: 48px 0;
+      text-align: center;
+      color: var(--secondary);
+      font-size: 15px;
+    }
+
+    .months-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 26px;
+    }
+
+    .month-block {
+      scroll-margin-top: 112px;
+    }
+
+    .month-heading {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin: 0 0 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .month-block.is-current-month .month-heading {
+      color: var(--accent);
+    }
+
+    .month-year-tag {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--secondary);
+    }
+
+    .week-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px 6px;
+    }
+
+    .week-cell {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 78px;
+      padding: 8px 4px 10px;
+      border-radius: 14px;
+      border: 1px solid transparent;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+    }
+
+    a.week-cell {
+      cursor: pointer;
+    }
+
+    @media (hover: hover) {
+      a.week-cell:hover {
+        background: var(--surface-hover);
       }
     }
-    * {box-sizing:border-box}
-    body {margin:0;min-height:100vh;background:var(--page);color:var(--ink)}
-    main {max-width:960px;margin:auto;padding:36px 36px 72px}
-    a {color:inherit;text-decoration:none}
-    .back {display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-size:15px}
-    .back::before,.arrow::after,.nav-arrow::after {
-      content:"";display:inline-block;width:.52em;height:.52em;border:solid currentColor;
-      border-width:1.8px 1.8px 0 0;transform:rotate(45deg)
+
+    a.week-cell:active {
+      transform: scale(0.96);
     }
-    .back::before,.previous::after {transform:rotate(-135deg)}
-    .back::before {margin-right:7px}
-    h1 {margin:22px 0 25px;font-size:clamp(27px,4vw,39px);letter-spacing:-.045em;line-height:1.2}
-    .calendar {padding:clamp(16px,3.5vw,34px);border:1px solid var(--line);border-radius:22px;background:var(--surface)}
-    .toolbar {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:26px}
-    h2,p {margin:0}
-    .year {display:block;color:var(--accent);font-size:15px;font-weight:600}
-    .month {display:block;font-size:clamp(34px,6vw,52px);font-weight:650;letter-spacing:-.055em;line-height:1.15}
-    .controls {display:flex;gap:2px}
-    .controls button {display:grid;place-items:center;min-width:44px;height:44px;padding:0 9px;border:0;border-radius:8px;background:none;color:var(--accent);font:inherit;cursor:pointer}
-    .controls button:disabled {color:var(--quiet);opacity:.45;cursor:default}
-    @media (hover:hover) { .controls button:enabled:hover,.week[href]:hover {background:var(--hover)} }
-    :focus-visible {outline:3px solid var(--accent);outline-offset:2px}
-    .calendar {--columns:clamp(50px,9vw,86px) repeat(7,minmax(0,1fr)) 14px}
-    .week,.weekdays {display:grid;grid-template-columns:var(--columns);align-items:center;text-align:center;padding:0 12px}
-    .weekdays {margin-bottom:10px;color:var(--secondary);font-size:13px}
-    .weekdays span:first-child {grid-column:2}
-    .weeks {display:grid;gap:8px}
-    .week {min-height:68px;border-radius:11px;background:var(--band);font-variant-numeric:tabular-nums}
-    .week-id {text-align:left;font-size:14px;font-weight:650;white-space:nowrap}
-    .day {display:grid;place-items:center;justify-self:center;width:32px;height:32px;font-size:17px}
-    .outside {color:var(--quiet)}
-    .arrow {color:var(--secondary);font-size:13px}
-    .current {background:var(--current);box-shadow:inset 3px 0 var(--accent)}
-    .current .week-id,.current .arrow {color:var(--accent)}
-    .current[href]:hover {background:var(--current-hover)}
-    .today {background:var(--accent);color:var(--surface);border-radius:50%;font-weight:650}
-    .unwritten {background:transparent;color:var(--quiet);border-bottom:1px solid var(--line);border-radius:0}
-    .status {color:var(--secondary)}
-    @media (max-width:580px) {
-      main {padding:16px 12px 44px}
-      h1 {margin:14px 4px 20px}
-      .calendar {--columns:46px repeat(7,minmax(0,1fr)) 9px;padding:16px 8px 12px;border-radius:16px}
-      .toolbar {margin:0 6px 20px}
-      .week,.weekdays {padding:0 6px}
-      .week {min-height:56px;border-radius:8px}
-      .week-id {font-size:12px}
-      .day {width:min(26px,100%);height:26px;font-size:15px}
-      .unwritten {border-radius:0}
+
+    a.week-cell:focus-visible,
+    .back-link:focus-visible,
+    .dock-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
-    [hidden] {display:none!important}
+
+    .week-num {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      font-size: 21px;
+      font-weight: 600;
+      line-height: 1;
+      color: var(--ink);
+    }
+
+    .week-unit {
+      margin-top: 3px;
+      font-size: 11px;
+      line-height: 1.2;
+      color: var(--secondary);
+      white-space: nowrap;
+    }
+
+    .week-dot {
+      width: 6px;
+      height: 6px;
+      margin-top: 5px;
+      border-radius: 50%;
+      background: transparent;
+    }
+
+    /* Written week indicator */
+    .week-cell.is-written .week-dot {
+      background: #636366;
+    }
+
+    /* Current week (Apple Calendar red circle) */
+    .week-cell.is-current .week-num {
+      background: var(--accent);
+      color: #ffffff;
+      font-weight: 700;
+    }
+
+    .week-cell.is-current .week-unit {
+      color: #ffb3ae;
+    }
+
+    /* Last read week highlight */
+    .week-cell.is-last-read {
+      background: rgba(255, 159, 10, 0.11);
+      border-color: rgba(255, 159, 10, 0.45);
+    }
+
+    .week-cell.is-last-read .week-dot {
+      width: 14px;
+      border-radius: 999px;
+      background: var(--amber);
+    }
+
+    .week-cell.is-last-read .week-unit {
+      color: #ffd080;
+    }
+
+    /* Has saved reading scroll position */
+    .week-cell.has-progress:not(.is-last-read) .week-dot {
+      background: var(--amber);
+    }
+
+    /* Unwritten week */
+    .week-cell.is-unwritten {
+      cursor: default;
+    }
+
+    .week-cell.is-unwritten .week-num {
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .week-cell.is-unwritten .week-unit {
+      color: #3a3a3c;
+    }
+
+    /* Subtle pulse when jumping to a week */
+    @keyframes weekPulse {
+      0% { box-shadow: 0 0 0 0 rgba(255, 159, 10, 0.55); }
+      100% { box-shadow: 0 0 0 12px rgba(255, 159, 10, 0); }
+    }
+
+    .week-cell.is-flash {
+      animation: weekPulse 0.7s ease-out;
+    }
+
+    /* Bottom Apple Calendar-style toolbar */
+    .cal-dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      background: var(--bar);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      backdrop-filter: saturate(180%) blur(20px);
+      border-top: 1px solid var(--line);
+    }
+
+    .cal-dock-inner {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 8px 20px calc(8px + env(safe-area-inset-bottom));
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+      min-height: 50px;
+    }
+
+    .dock-btn {
+      justify-self: start;
+      padding: 6px 10px;
+      margin: 0 -10px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--accent);
+      font: inherit;
+      font-size: 16px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .dock-btn:hover { background: rgba(255, 69, 58, 0.12); }
+
+    .dock-btn-right {
+      justify-self: end;
+      color: var(--amber);
+    }
+
+    .dock-btn-right:hover { background: rgba(255, 159, 10, 0.12); }
+
+    .dock-btn:disabled {
+      color: var(--muted);
+      cursor: default;
+      background: transparent;
+    }
+
+    .dock-summary {
+      font-size: 13px;
+      color: var(--secondary);
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 520px) {
+      .cal-header-inner { padding: calc(8px + env(safe-area-inset-top)) 14px 10px; }
+      .cal-main { padding: 12px 12px calc(86px + env(safe-area-inset-bottom)); }
+      .cal-dock-inner { padding: 6px 14px calc(6px + env(safe-area-inset-bottom)); }
+      .week-grid { gap: 6px 2px; }
+      .week-cell { min-height: 74px; padding: 6px 2px 8px; border-radius: 12px; }
+      .week-num { width: 36px; height: 36px; font-size: 19px; }
+      .week-unit { font-size: 10px; }
+      .dock-btn { font-size: 15px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .week-cell { transition: none; }
+      .week-cell.is-flash { animation: none; }
+    }
+
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
-  <main>
-    <a class="back" href="../index.html">返回主页</a>
-    <h1>各种想法与认识</h1>
-    <section class="calendar" aria-label="周记日历">
-      <p class="status" id="status" role="status">正在加载周记……</p>
-      <div id="calendar-view" hidden>
-        <div class="toolbar">
-          <h2 aria-live="polite"><span class="year" id="year"></span><span class="month" id="month"></span></h2>
-          <div class="controls" role="group" aria-label="切换月份">
-            <button type="button" class="nav-arrow previous" id="prev" aria-label="上个月"></button>
-            <button type="button" class="nav-arrow" id="next" aria-label="下个月"></button>
-          </div>
+  <header class="cal-header">
+    <div class="cal-header-inner">
+      <div class="cal-top-row">
+        <a class="back-link" href="../index.html">主页</a>
+        <div class="header-meta">
+          <span class="active-year" id="active-year"></span>
+          <span>各种想法与认识</span>
         </div>
-        <div class="weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
-        <div class="weeks" id="weeks"></div>
       </div>
-    </section>
+      <div class="cal-title-row">
+        <h1 class="active-month" id="active-month">周记</h1>
+        <p class="page-subtitle" id="page-subtitle">按每周首日归月</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="cal-main">
+    <p class="status" id="status" role="status">正在加载周记……</p>
+    <div class="months-feed" id="months-feed" aria-label="按月排列的周记日历" hidden></div>
   </main>
+
+  <footer class="cal-dock" id="cal-dock" hidden>
+    <div class="cal-dock-inner">
+      <button type="button" class="dock-btn" id="jump-current">本周</button>
+      <span class="dock-summary" id="dock-summary"></span>
+      <button type="button" class="dock-btn dock-btn-right" id="jump-last" hidden>上次阅读</button>
+    </div>
+  </footer>
+
   <script type="module">
-    import {getWeeks} from './api.js';
-    const day = 86400000;
+    import { getWeeks } from './api.js';
+    import { createThoughtsPreferences, mountStorageConsent } from './preferences.js?v=20261207-1';
+
+    const DAY_MS = 86400000;
+    const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
+
     const byId = id => document.getElementById(id);
     const mondayOffset = date => (date.getUTCDay() + 6) % 7;
-    const monthKey = date => date.toISOString().slice(0, 7);
-    const dateOfMonth = key => new Date(key + '-01T00:00:00Z');
-    function mondayOfWeek(year, week) {
-      const fourth = new Date(Date.UTC(year, 0, 4));
-      return fourth.getTime() + ((week - 1) * 7 - mondayOffset(fourth)) * day;
+
+    function mondayOfIsoWeek(isoYear, isoWeek) {
+      const jan4 = new Date(Date.UTC(isoYear, 0, 4));
+      return jan4.getTime() + ((isoWeek - 1) * 7 - mondayOffset(jan4)) * DAY_MS;
     }
-    function weekOfMonday(time) {
-      const year = new Date(time + 3 * day).getUTCFullYear();
-      return 1 + (time - mondayOfWeek(year, 1)) / (7 * day);
+
+    function isoWeekOfMonday(mondayMs) {
+      const thursday = new Date(mondayMs + 3 * DAY_MS);
+      const isoYear = thursday.getUTCFullYear();
+      const week = 1 + Math.round((mondayMs - mondayOfIsoWeek(isoYear, 1)) / (7 * DAY_MS));
+      return {
+        isoYear,
+        week,
+        id: `${isoYear}-W${String(week).padStart(2, '0')}`,
+      };
     }
-    function span(className, text) {
-      const node = document.createElement('span');
-      node.className = className;
-      node.textContent = text;
-      return node;
+
+    function monthKeyOfUtcMs(ms) {
+      const d = new Date(ms);
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
     }
-    function showCalendar(entries) {
+
+    function scrollToCell(cell, { behavior = 'auto', flash = false } = {}) {
+      if (!cell) return;
+      cell.scrollIntoView({ behavior, block: 'center' });
+      if (flash) {
+        cell.classList.remove('is-flash');
+        void cell.offsetWidth;
+        cell.classList.add('is-flash');
+      }
+    }
+
+    function renderCalendar(entries) {
       const status = byId('status');
-      if (!entries.length) { status.textContent = '还没有周记。'; return; }
-      const byMonday = new Map(entries.map(entry => {
-        const [year, week] = entry.week.split('-W').map(Number);
-        return [mondayOfWeek(year, week), entry];
-      }));
-      const times = [...byMonday.keys()].sort((a,b) => a-b);
-      const first = monthKey(new Date(times[0]));
-      const last = monthKey(new Date(times.at(-1) + 6 * day));
+      const feed = byId('months-feed');
+      const dock = byId('cal-dock');
+
+      if (!entries.length) {
+        status.textContent = '还没有周记。';
+        return;
+      }
+
+      const validWeekIds = entries.map(e => e.week);
+      const prefs = createThoughtsPreferences(validWeekIds);
+
+      const entryByMonday = new Map();
+      for (const entry of entries) {
+        const [isoYear, isoWeek] = entry.week.split('-W').map(Number);
+        entryByMonday.set(mondayOfIsoWeek(isoYear, isoWeek), entry);
+      }
+
       const now = new Date();
-      const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-      const thisMonth = monthKey(new Date(today));
-      const requested = new URL(location.href).searchParams.get('month') || '';
-      const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) && requested >= first && requested <= last;
-      let active = validMonth ? requested : thisMonth >= first && thisMonth <= last ? thisMonth : last;
-      const prev = byId('prev'), next = byId('next');
-      function render() {
-        const start = dateOfMonth(active);
-        byId('year').textContent = start.getUTCFullYear() + ' 年';
-        byId('month').textContent = start.getUTCMonth() + 1 + '月';
-        prev.disabled = active === first;
-        next.disabled = active === last;
-        const end = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1);
-        const rows = document.createDocumentFragment();
-        for (let t = start.getTime() - mondayOffset(start) * day; t < end; t += 7 * day) {
-          const entry = byMonday.get(t);
-          const row = document.createElement(entry ? 'a' : 'div');
-          row.className = entry ? 'week' : 'week unwritten';
-          if (entry) {
-            row.href = 'week.html?week=' + encodeURIComponent(entry.week);
-            row.setAttribute('aria-label', entry.title + '，' + entry.dateRange);
-          } else {
-            row.setAttribute('role', 'group');
-            row.setAttribute('aria-label', '第 ' + weekOfMonday(t) + ' 周，暂无周记');
-          }
-          if (today >= t && today < t + 7 * day) row.classList.add('current');
-          row.append(span('week-id', '第 ' + weekOfMonday(t) + ' 周'));
-          for (let i = 0; i < 7; i++) {
-            const time = t + i * day, date = new Date(time);
-            const label = span('day', date.getUTCDate());
-            if (date.getUTCMonth() !== start.getUTCMonth()) label.classList.add('outside');
-            if (time === today) { label.classList.add('today'); label.setAttribute('aria-current', 'date'); }
-            row.append(label);
-          }
-          if (entry) { const arrow = span('arrow', ''); arrow.setAttribute('aria-hidden','true'); row.append(arrow); }
-          rows.append(row);
+      const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+      const currentMonday = todayUtc - mondayOffset(new Date(todayUtc)) * DAY_MS;
+      const currentMonthKey = monthKeyOfUtcMs(currentMonday);
+      const currentWeekInfo = isoWeekOfMonday(currentMonday);
+
+      const recordedMondays = [...entryByMonday.keys()].sort((a, b) => a - b);
+      const firstMonday = recordedMondays[0];
+      const latestEntryMonday = recordedMondays[recordedMondays.length - 1];
+      const rangeEndBase = Math.max(latestEntryMonday, currentMonday);
+      const rangeEndDate = new Date(rangeEndBase);
+      // Extend through the end of the latest month so the final month grid feels complete.
+      const endOfLastMonth = Date.UTC(rangeEndDate.getUTCFullYear(), rangeEndDate.getUTCMonth() + 1, 0);
+
+      // Group every ISO week strictly by the month of its first day (Monday).
+      const monthsMap = new Map();
+      for (let m = firstMonday; m <= endOfLastMonth; m += 7 * DAY_MS) {
+        const d = new Date(m);
+        const year = d.getUTCFullYear();
+        const month = d.getUTCMonth() + 1;
+        const key = `${year}-${String(month).padStart(2, '0')}`;
+        if (!monthsMap.has(key)) {
+          monthsMap.set(key, { key, year, month, weeks: [] });
         }
-        byId('weeks').replaceChildren(rows);
+        const info = isoWeekOfMonday(m);
+        monthsMap.get(key).weeks.push({
+          mondayMs: m,
+          ...info,
+          entry: entryByMonday.get(m) || null,
+          isCurrent: m === currentMonday,
+        });
       }
-      function move(delta) {
-        const date = dateOfMonth(active);
-        date.setUTCMonth(date.getUTCMonth() + delta);
-        active = monthKey(date);
-        const url = new URL(location.href);
-        url.searchParams.set('month', active);
-        history.replaceState(null, '', url);
-        render();
+
+      const cellByWeekId = new Map();
+      const monthSections = [];
+      const fragment = document.createDocumentFragment();
+      let prevYear = null;
+
+      for (const group of monthsMap.values()) {
+        const section = document.createElement('section');
+        section.className = 'month-block';
+        section.dataset.year = String(group.year);
+        section.dataset.month = String(group.month);
+        if (group.key === currentMonthKey) section.classList.add('is-current-month');
+
+        const heading = document.createElement('h2');
+        heading.className = 'month-heading';
+        heading.textContent = `${group.month}月`;
+        if (prevYear === null || group.year !== prevYear) {
+          const yearTag = document.createElement('span');
+          yearTag.className = 'month-year-tag';
+          yearTag.textContent = `${group.year}年`;
+          heading.append(yearTag);
+          prevYear = group.year;
+        }
+
+        const grid = document.createElement('div');
+        grid.className = 'week-grid';
+
+        for (const item of group.weeks) {
+          const cell = document.createElement(item.entry ? 'a' : 'div');
+          cell.className = 'week-cell';
+          cell.dataset.week = item.id;
+          if (item.entry) {
+            cell.classList.add('is-written');
+            cell.href = `week.html?week=${encodeURIComponent(item.entry.week)}`;
+            cell.setAttribute('aria-label', `${item.entry.title}，${item.entry.dateRange}`);
+            cell.addEventListener('click', () => {
+              prefs.setLastWeek(item.entry.week);
+            });
+          } else {
+            cell.classList.add('is-unwritten');
+            cell.setAttribute('aria-label', `${item.isoYear} 年第 ${item.week} 周，暂无周记`);
+          }
+          if (item.isCurrent) {
+            cell.classList.add('is-current');
+            cell.setAttribute('aria-current', 'date');
+          }
+
+          const num = document.createElement('span');
+          num.className = 'week-num';
+          num.textContent = String(item.week);
+
+          const unit = document.createElement('span');
+          unit.className = 'week-unit';
+          unit.textContent = `第${item.week}周`;
+
+          const dot = document.createElement('span');
+          dot.className = 'week-dot';
+          dot.setAttribute('aria-hidden', 'true');
+
+          cell.append(num, unit, dot);
+          grid.append(cell);
+          cellByWeekId.set(item.id, cell);
+        }
+
+        section.append(heading, grid);
+        fragment.append(section);
+        monthSections.push(section);
       }
-      prev.addEventListener('click', () => move(-1));
-      next.addEventListener('click', () => move(1));
-      render();
+
+      feed.replaceChildren(fragment);
       status.hidden = true;
-      byId('calendar-view').hidden = false;
+      feed.hidden = false;
+      dock.hidden = false;
+
+      byId('dock-summary').textContent = `已记录 ${entries.length} 周`;
+
+      const jumpCurrentBtn = byId('jump-current');
+      const jumpLastBtn = byId('jump-last');
+
+      function applyReadingMarkers() {
+        const state = prefs.get();
+        for (const cell of cellByWeekId.values()) {
+          cell.classList.remove('is-last-read', 'has-progress');
+          const wid = cell.dataset.week;
+          const pos = state.positions[wid];
+          if (pos && pos.scrollY > 40) {
+            cell.classList.add('has-progress');
+          }
+        }
+
+        if (state.lastWeek && cellByWeekId.has(state.lastWeek)) {
+          const lastCell = cellByWeekId.get(state.lastWeek);
+          lastCell.classList.add('is-last-read');
+          const weekNum = Number(state.lastWeek.split('-W')[1]);
+          jumpLastBtn.textContent = `上次 · 第${weekNum}周`;
+          jumpLastBtn.hidden = false;
+        } else {
+          jumpLastBtn.hidden = true;
+        }
+      }
+
+      function updateStickyHeader() {
+        const headerBottom = document.querySelector('.cal-header').getBoundingClientRect().bottom;
+        let active = monthSections[0];
+        for (const section of monthSections) {
+          const rect = section.getBoundingClientRect();
+          if (rect.top <= headerBottom + 24) {
+            active = section;
+          } else {
+            break;
+          }
+        }
+        if (active) {
+          const y = active.dataset.year;
+          const m = Number(active.dataset.month);
+          byId('active-year').textContent = `${y}年`;
+          byId('active-month').textContent = MONTH_NAMES[m - 1] || `${m}月`;
+        }
+      }
+
+      let scrollTicking = false;
+      window.addEventListener('scroll', () => {
+        if (scrollTicking) return;
+        scrollTicking = true;
+        requestAnimationFrame(() => {
+          updateStickyHeader();
+          scrollTicking = false;
+        });
+      }, { passive: true });
+
+      function locateInitialWeek({ flash = false } = {}) {
+        const requestedWeek = new URL(location.href).searchParams.get('week');
+        const lastWeek = prefs.getLastWeek();
+        const fallbackWeek = cellByWeekId.has(currentWeekInfo.id)
+          ? currentWeekInfo.id
+          : entries[0].week;
+        const targetWeek = (requestedWeek && cellByWeekId.has(requestedWeek))
+          ? requestedWeek
+          : (lastWeek && cellByWeekId.has(lastWeek))
+            ? lastWeek
+            : fallbackWeek;
+        const targetCell = cellByWeekId.get(targetWeek);
+        scrollToCell(targetCell, { behavior: 'auto', flash });
+        updateStickyHeader();
+      }
+
+      jumpCurrentBtn.addEventListener('click', () => {
+        const target = cellByWeekId.get(currentWeekInfo.id) || cellByWeekId.get(entries[0].week);
+        scrollToCell(target, { behavior: 'smooth', flash: true });
+      });
+
+      jumpLastBtn.addEventListener('click', () => {
+        const lastWeek = prefs.getLastWeek();
+        const target = lastWeek ? cellByWeekId.get(lastWeek) : null;
+        scrollToCell(target, { behavior: 'smooth', flash: true });
+      });
+
+      applyReadingMarkers();
+      requestAnimationFrame(() => locateInitialWeek());
+
+      // When navigating back from week.html via browser back button (bfcache),
+      // refresh the saved lastWeek marker and scroll to it.
+      window.addEventListener('pageshow', event => {
+        if (!event.persisted) return;
+        const freshPrefs = createThoughtsPreferences(validWeekIds);
+        if (!freshPrefs.hasConsent()) return;
+        const freshLast = freshPrefs.getLastWeek();
+        if (freshLast && freshLast !== prefs.getLastWeek()) {
+          prefs.setLastWeek(freshLast);
+        }
+        applyReadingMarkers();
+        if (freshLast && cellByWeekId.has(freshLast)) {
+          scrollToCell(cellByWeekId.get(freshLast), { behavior: 'auto' });
+          updateStickyHeader();
+        }
+      });
+
+      mountStorageConsent({
+        preferences: prefs,
+        onAllow: () => {
+          applyReadingMarkers();
+          if (prefs.getLastWeek()) {
+            locateInitialWeek({ flash: true });
+          }
+        },
+      });
     }
-    getWeeks().then(showCalendar).catch(() => { byId('status').textContent = '周记目录加载失败，请刷新后重试。'; });
+
+    getWeeks()
+      .then(renderCalendar)
+      .catch(() => {
+        byId('status').textContent = '周记目录加载失败，请刷新后重试。';
+      });
   </script>
 </body>
 </html>

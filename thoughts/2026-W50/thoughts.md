@@ -72,7 +72,31 @@
 
 好的，你复习政治英语
 
+---
 
+这两个笑死我了
 
+<img src="/thoughts/2026-W50/media/2026-12-07-01.png" alt="校集市帖子截图：多看一眼都想吐及首条反串回复" width="1170" height="2532" loading="lazy" decoding="async">
 
+<img src="/thoughts/2026-W50/media/2026-12-07-02.jpg" alt="校集市帖子原图一：教室地面拖鞋与掉落衣物" width="2007" height="2675" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-07-03.jpg" alt="校集市帖子原图二：粉色外套水洗标与运动鞋" width="3226" height="2419" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-07-04.png" alt="校集市评论截图：11点36分至11点43分回复对话" width="1170" height="2532" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-07-05.png" alt="校集市评论截图：11点43分至11点44分回复对话" width="1170" height="2532" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-07-06.png" alt="校集市评论截图：作者11点57分认真道歉回复" width="1170" height="2532" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-07-07.png" alt="校集市评论截图：网友识破反串后的回复" width="1170" height="2532" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-07-08.png" alt="校集市电梯贴回复截图" width="1024" height="617" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-07-09.jpg" alt="校集市吐槽贴截图一：有人生活这么不如意吗" width="473" height="1024" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-07-10.jpg" alt="校集市吐槽贴截图二：评论区举报删帖反馈" width="473" height="1024" loading="lazy" decoding="async">
+
+山谷里的风
+
+委屈是让我提醒 等等等等会清醒得多 好咖啡让我提醒 等等等等 总有点遗憾难过
 

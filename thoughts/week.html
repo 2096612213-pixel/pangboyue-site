@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="image-toggle.css?v=20261013-1">
   <link rel="stylesheet" href="journal-video.css?v=20261025-native-size">
   <link rel="stylesheet" href="journal-pdf.css?v=20261013-1">
+  <link rel="stylesheet" href="preferences.css?v=20261207-1">
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; min-height: 100vh; background: #111; color: #ddd; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; }
@@ -53,15 +54,80 @@
     import { mountReadingHeadings } from "./reading-headings.js?v=20261003-1";
     import { mountImageToggle } from "./image-toggle.js?v=20261013-1";
     import { renderJournalContent } from './journal-video.js?v=20261025-native-size';
+    import { createThoughtsPreferences, mountStorageConsent } from './preferences.js?v=20261207-1';
+
     const content = document.getElementById('content');
-    const week = new URLSearchParams(location.search).get('week');
-    const isDaily = new URLSearchParams(location.search).get('page') === 'daily';
+    const backLink = document.querySelector('.back');
+    const params = new URLSearchParams(location.search);
+    const week = params.get('week');
+    const isDaily = params.get('page') === 'daily';
+    const prefs = createThoughtsPreferences();
+
+    let activePageKey = isDaily ? 'daily' : null;
+    let userScrolled = false;
+    let saveTimer = 0;
+
+    const markUserScrolled = () => { userScrolled = true; };
+    window.addEventListener('wheel', markUserScrolled, { passive: true, once: true });
+    window.addEventListener('touchstart', markUserScrolled, { passive: true, once: true });
+    window.addEventListener('pointerdown', markUserScrolled, { passive: true, once: true });
+    window.addEventListener('keydown', e => {
+      if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Space', 'Home', 'End'].includes(e.code)) {
+        userScrolled = true;
+      }
+    }, { passive: true });
+
+    function getCurrentScroll() {
+      const y = Math.max(0, Math.round(window.scrollY || document.documentElement.scrollTop || 0));
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const ratio = maxScroll > 0 ? Math.min(1, y / maxScroll) : 0;
+      return { y, ratio };
+    }
+
+    function persistCurrentPosition() {
+      if (!activePageKey) return;
+      const { y, ratio } = getCurrentScroll();
+      prefs.savePosition(activePageKey, y, ratio);
+    }
+
+    function restoreSavedPosition() {
+      if (!activePageKey || location.hash || userScrolled) return;
+      const saved = prefs.getPosition(activePageKey);
+      if (!saved || saved.scrollY <= 40) return;
+
+      const apply = () => {
+        if (userScrolled) return;
+        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        const target = Math.min(saved.scrollY, maxScroll);
+        window.scrollTo({ top: target, behavior: 'auto' });
+      };
+
+      apply();
+      requestAnimationFrame(() => requestAnimationFrame(apply));
+    }
+
+    function setupReadingPersistence() {
+      window.addEventListener('scroll', () => {
+        if (!activePageKey) return;
+        if (saveTimer) return;
+        saveTimer = window.setTimeout(() => {
+          saveTimer = 0;
+          persistCurrentPosition();
+        }, 600);
+      }, { passive: true });
+
+      window.addEventListener('pagehide', persistCurrentPosition);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') persistCurrentPosition();
+      });
+      backLink.addEventListener('click', persistCurrentPosition);
+    }
+
     const markdownRequest = isDaily
       ? (async () => {
           document.title = '我现在每天正在做的事 | 庞博约';
-          const back = document.querySelector('.back');
-          back.href = '../index.html';
-          back.textContent = '← 返回主页';
+          backLink.href = '../index.html';
+          backLink.textContent = '← 返回主页';
           document.getElementById('week-label').hidden = true;
           const response = await fetch('../daily/daily.md');
           if (!response.ok) throw new Error('日常记录暂时无法读取');
@@ -69,14 +135,31 @@
         })()
       : getWeek(week)
       .then(async entry => {
+        activePageKey = entry.week;
+        prefs.setLastWeek(entry.week);
+        backLink.href = `index.html?week=${encodeURIComponent(entry.week)}`;
         document.title = `${entry.title} | 各种想法与认识`;
         document.getElementById('week-label').textContent = `${entry.title} · ${entry.dateRange}`;
         return getWeekMarkdown(entry);
       });
+
     markdownRequest.then(markdown => {
         renderJournalContent(content, marked.parse(markdown));
         mountReadingHeadings(content, document.getElementById('reading-headings'));
         mountImageToggle(content, document.getElementById('journal-image-toggle'), document.getElementById('reading-headings'));
+        restoreSavedPosition();
+        setupReadingPersistence();
+        mountStorageConsent({
+          preferences: prefs,
+          onAllow: () => {
+            if (!isDaily && activePageKey) prefs.setLastWeek(activePageKey);
+            if ((window.scrollY || 0) <= 40) {
+              restoreSavedPosition();
+            } else {
+              persistCurrentPosition();
+            }
+          },
+        });
       })
       .catch(error => { content.textContent = `日记加载失败：${error.message}`; });
   </script>
