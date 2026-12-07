@@ -121,16 +121,24 @@ class ShuffleQueue {
 const shuffle = new ShuffleQueue(addedSongs.map(song => song.file));
 let shuffleEnabled = false;
 function updateShuffleButtons() { document.querySelectorAll('.shuffle-button').forEach(b=>b.setAttribute('aria-pressed', String(shuffleEnabled))); desktopPlayer?.setShuffle?.(shuffleEnabled); }
+function setRepeatOneState(enabled) {
+  mobileRepeat = Boolean(enabled);
+  desktopPlayer?.setRepeatOne?.(mobileRepeat);
+  refreshMobileControls();
+}
 function toggleShuffle() {
   shuffleEnabled = !shuffleEnabled;
+  const patch = {shuffle:shuffleEnabled};
   if (shuffleEnabled) {
     shuffle.enable(songs[activeIndex]?.file);
-    if (flowLayout.matches) {
-      mobileRepeat = false;
-      preferences.update({repeatOne:false});
+    if (mobileRepeat || preferences.get().repeatOne) {
+      patch.repeatOne = false;
+      setRepeatOneState(false);
+    } else {
+      patch.repeatOne = false;
     }
   } else shuffle.enabled = false;
-  preferences.update({shuffle:shuffleEnabled});
+  preferences.update(patch);
   updateShuffleButtons();
   refreshMobileControls();
 }
@@ -148,12 +156,23 @@ function rememberSelection(song) {
   if (preferences.get().file !== song.file) preferences.update({file: song.file, position: 0});
 }
 function rememberDesktopPreferences(detail) {
-  if (detail.file !== preferences.get().file) return;
+  if (detail.file !== null && detail.file !== preferences.get().file) return;
   const patch = {};
-  if (typeof detail.repeatOne === 'boolean') patch.repeatOne = detail.repeatOne;
-  if (Number.isFinite(detail.position)) patch.position = detail.position;
+  if (typeof detail.repeatOne === 'boolean') {
+    patch.repeatOne = detail.repeatOne;
+    if (detail.repeatOne) {
+      patch.shuffle = false;
+      if (shuffleEnabled) {
+        shuffleEnabled = false;
+        shuffle.enabled = false;
+        updateShuffleButtons();
+      }
+    }
+  }
+  if (detail.file !== null && Number.isFinite(detail.position)) patch.position = detail.position;
   preferences.update(patch);
   mobileRepeat = preferences.get().repeatOne;
+  refreshMobileControls();
 }
 function flushPreferences() {
   preferences.update({query: document.querySelector('#song-query').value, sort: sortMode});
@@ -226,7 +245,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false} = {
   render();
   try {
     if (desktopPlayer) { desktopPlayer.select(playbackSong(song), {autoplay: !restore}); return; }
-    desktopModule ||= import('./vinyl-desktop.js?v=4ec98a63a191');
+    desktopModule ||= import('./vinyl-desktop.js?v=af02e941bd65');
     let loadTimer;
     const {createVinylPlayer} = await Promise.race([desktopModule, new Promise((_, reject) => {
       loadTimer = setTimeout(() => reject(Error('播放器加载超时，请重试')), 30000);
@@ -238,6 +257,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false} = {
       else navigateTrack(direction);
     }});
     desktopPlayer.setShuffle(shuffleEnabled);
+    desktopPlayer.setRepeatOne(mobileRepeat);
     desktopPlayer.select(playbackSong(song), {autoplay: !restore});
   } catch (error) {
     desktopModule = null;
@@ -412,7 +432,8 @@ retryButton.addEventListener('click', () => loadMobileSource(pendingSeek || medi
 repeatButton.addEventListener('click', () => {
   mobileRepeat = !mobileRepeat;
   if (mobileRepeat && shuffleEnabled) toggleShuffle();
-  preferences.update({repeatOne: mobileRepeat});
+  preferences.update(mobileRepeat ? {repeatOne: true, shuffle: false} : {repeatOne: false});
+  desktopPlayer?.setRepeatOne?.(mobileRepeat);
   refreshMobileControls();
 });
 dock.querySelector('.shuffle-button').addEventListener('click', toggleShuffle);
@@ -943,10 +964,12 @@ function applyStoredPreferences() {
     shuffleEnabled = saved.shuffle;
     if (shuffleEnabled) shuffle.enable(songs[activeIndex]?.file || saved.file);
     else shuffle.enabled = false;
-    updateShuffleButtons();
   }
-  mobileRepeat = saved.repeatOne && !(flowLayout.matches && shuffleEnabled);
-  if (flowLayout.matches && saved.repeatOne !== mobileRepeat) preferences.update({repeatOne:mobileRepeat});
+  updateShuffleButtons();
+  const nextRepeat = saved.repeatOne && !shuffleEnabled;
+  mobileRepeat = nextRepeat;
+  if (saved.repeatOne !== nextRepeat) preferences.update({repeatOne:nextRepeat});
+  desktopPlayer?.setRepeatOne?.(mobileRepeat);
   refreshMobileControls();
   audioQuality = saved.quality; qualityControl.value = audioQuality;
   if (sortMode !== saved.sort) sortPlaylist(saved.sort, false);

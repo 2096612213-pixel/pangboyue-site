@@ -44,6 +44,12 @@
     layer.style.background=palette ? `radial-gradient(ellipse at 20% 35%,${color(0,.46)},transparent 65%),radial-gradient(ellipse at 82% 70%,${color(1,.34)},transparent 64%),radial-gradient(ellipse at 60% 0%,${color(2,.24)},transparent 72%)` : 'transparent';
     layer.classList.add('visible');layers[paletteLayer].classList.remove('visible');paletteLayer=next;
   }
+  function setRepeatOne(value) {
+    const enabled = Boolean(value);
+    if (selected) selected = {...selected, repeatOne: enabled};
+    audioEl.dataset.repeatOne = String(enabled);
+    document.getElementById('btn-repeat-one').setAttribute('aria-pressed', String(enabled));
+  }
   async function select(song, {autoplay = true} = {}) {
     saveCurrentPreferences();
     selected = song; failed = false; setAmbient(song);
@@ -61,8 +67,7 @@
       // A restored selection displays its controls immediately. Defer even
       // assigning the media URL until a real play gesture (Safari may fetch
       // metadata despite preload=none).
-      audioEl.dataset.repeatOne = String(song.repeatOne === true);
-      document.getElementById('btn-repeat-one').setAttribute('aria-pressed', audioEl.dataset.repeatOne);
+      setRepeatOne(song.repeatOne === true);
       saveCurrentPreferences = () => {};
       loading = false; notify('paused'); return;
     }
@@ -83,8 +88,7 @@
       currentTrackMeta = {title:title.trim(), artist, album:''};
       // Let the media engine stream/range-request the original URL. Never gate
       // playback on downloading a complete MP3 or on a lyrics service response.
-      audioEl.dataset.repeatOne = String(song.repeatOne === true);
-      document.getElementById('btn-repeat-one').setAttribute('aria-pressed', audioEl.dataset.repeatOne);
+      setRepeatOne(song.repeatOne === true);
       let pendingPosition = Number.isFinite(song.startAt) ? Math.max(0, song.startAt) : 0;
       const applyPosition = () => {
         if (!valid()) return;
@@ -280,10 +284,12 @@
   // The site owns track selection; standalone audio drag-and-drop is disabled.
   for (const type of ['dragover','drop']) window.addEventListener(type, event => { event.preventDefault(); event.stopImmediatePropagation(); }, true);
   document.getElementById('btn-repeat-one').addEventListener('click', () => {
-    if (selected) window.dispatchEvent(new CustomEvent('playlistpreferences', {detail: {file:selected.file, repeatOne:audioEl.dataset.repeatOne === 'true'}}));
+    const enabled = audioEl.dataset.repeatOne === 'true';
+    if (selected) selected = {...selected, repeatOne: enabled};
+    window.dispatchEvent(new CustomEvent('playlistpreferences', {detail: {file:selected?.file ?? null, repeatOne:enabled}}));
   });
-  addEventListener('pagehide', () => saveCurrentPreferences());
-  window.vinylPlayer = {select, toggle, pause, setShuffle(value) { document.getElementById('btn-shuffle').setAttribute('aria-pressed', String(value)); }, save: () => saveCurrentPreferences(), destroy() {selected=null; clearCurrentTrack(); currentAudioFile=null; updateAlbumCover(null);}};
+  window.addEventListener('pagehide', () => saveCurrentPreferences());
+  window.vinylPlayer = {select, toggle, pause, setShuffle(value) { document.getElementById('btn-shuffle').setAttribute('aria-pressed', String(Boolean(value))); }, setRepeatOne, save: () => saveCurrentPreferences(), destroy() {selected=null; clearCurrentTrack(); currentAudioFile=null; updateAlbumCover(null);}};
   updateTrackLabels('最爱的歌曲', '选择一首，开始听');
   statusLine('从右侧选择一首歌'); setLyricsStatus('');
 })();

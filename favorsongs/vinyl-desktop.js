@@ -22,12 +22,12 @@ export function createVinylPlayer({onState, onNavigate, onPreferences}) {
         });
         win.addEventListener('playlistnavigate', event => onNavigate(event.detail));
         win.addEventListener('playlistpreferences', event => {
-          if (!disposed && event.detail.file === selected?.file) onPreferences?.(event.detail);
+          if (!disposed && (event.detail.file === null || event.detail.file === selected?.file)) onPreferences?.(event.detail);
         });
         stage.classList.remove('is-loading'); stage.classList.add('is-ready');
         playerAPI = win.vinylPlayer; resolve(playerAPI);
       }, {once:true});
-      frame.src = new URL('./vinyl-player.html?v=12026ea8beaf', import.meta.url).href;
+      frame.src = new URL('./vinyl-player.html?v=fe2be06eff8f', import.meta.url).href;
       stage.append(frame);
     });
     return pending;
@@ -52,6 +52,7 @@ export function createVinylPlayer({onState, onNavigate, onPreferences}) {
       }
     },
     setShuffle(value) { if (playerAPI) playerAPI.setShuffle(value); else ready().then(player => { if (!disposed) player.setShuffle(value); }).catch(() => {}); },
+    setRepeatOne(value) { if (playerAPI) playerAPI.setRepeatOne(value); else ready().then(player => { if (!disposed) player.setRepeatOne(value); }).catch(() => {}); },
     save() { frame?.contentWindow?.vinylPlayer?.save(); },
     destroy() {
       disposed = true; frame?.contentWindow?.vinylPlayer?.destroy(); frame?.remove();
