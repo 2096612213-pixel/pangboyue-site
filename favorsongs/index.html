@@ -449,17 +449,18 @@
 @media (max-width:1000px) {
  /* Keep the toolbar, scrollable list and player in separate hit-test regions. */
  body {display:grid;grid-template: auto minmax(0,1fr) auto / minmax(0,1fr)}
- .song-search {grid-area:1/1;position:relative;inset:auto;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;width:100%;padding:8px 12px;background:#0f0f0f}
+ .song-search {grid-area:1/1;position:relative;inset:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;width:100%;padding:6px 12px;background:#0f0f0f}
  .song-search::before {content:none}
  .playlist-viewport {grid-area:2/1;position:relative;inset:auto;min-height:0}
  .song-alphabet:not(.is-dragging) {grid-area:2/1;position:relative;align-self:center;inset:auto;transform:none;height:min(486px,calc(100% - 12px))}
- .search-glass,.search-status,.audio-quality,.sort-buttons {grid-column:1 / -1;margin:0}
+ .search-glass,.search-status {grid-column:1/-1;margin:0}
  .search-glass {min-height:44px;border-radius:6px;padding:0 12px;background:#171718;box-shadow:none}
  .search-glass input {padding:10px 0;font-size:16px}
  .search-status {min-height:18px;font-size:11px;line-height:1.4}
- .audio-quality select {border-radius:5px}
- .sort-buttons {display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px}
- .sort-buttons button {grid-column:span 6;border-radius:6px;min-height:40px;box-shadow:none}
+ .audio-quality {margin:0;gap:5px;min-width:0;max-width:188px}
+ .audio-quality select {height:28px;padding:0 3px;border-radius:5px}
+ .sort-buttons {display:flex;gap:4px;margin:0}
+ .sort-buttons button {flex:none;min-height:28px;padding:2px 7px;border-radius:5px;font-size:12px;box-shadow:none}
  .page {padding-top:24px!important}
  .songs {--card-height:92px;--card-gap:0px}
  .songs.is-flow-list {gap:0}
@@ -481,33 +482,33 @@
  html,body,.playlist-viewport {touch-action:pan-y}
  button,select,input[type=search],audio {touch-action:manipulation}
  .audio-quality select {font-size:16px}
- #mobile-deck:not([hidden]) {grid-area:3/1;position:relative;z-index:22;display:grid;gap:4px;padding:8px 12px calc(6px + env(safe-area-inset-bottom));background:#19191c;border-top:1px solid #49433b;color:#eee}
+ #mobile-deck:not([hidden]) {grid-area:3/1;position:relative;z-index:22;display:grid;grid-template-columns:minmax(0,1fr) clamp(76px,22vw,100px);gap:2px 10px;padding:4px 12px calc(5px + env(safe-area-inset-bottom));background:#19191c;border-top:1px solid #49433b;color:#eee}
  .mobile-now,.mobile-up-next {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:20px}
- .mobile-now {font-size:15px}
+ .mobile-now {grid-area:1/1;align-self:end;font-size:15px}
+ .mobile-up-next {grid-area:2/1;align-self:start}
  .mobile-up-next,.system-volume {font-size:12px;color:#c6bba9}
- #mobile-deck audio {display:block;width:100%;height:36px}
- #mobile-deck .mobile-transport {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 6px;margin:0}
- #mobile-deck .mobile-transport button {padding:0 6px;min-height:44px;white-space:nowrap;color:#ddd;background:#2a2a2d;border:1px solid #ffffff28;border-radius:6px;font:inherit;font-size:13px}
+ #mobile-deck audio {grid-column:1/-1;display:block;width:100%;height:36px}
+ #mobile-deck .mobile-transport {grid-column:1/-1;justify-self:center;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(100%,300px);gap:6px;margin:2px 0 0}
+ #mobile-deck .mobile-transport button {padding:2px 6px;min-height:29px;white-space:nowrap;color:#ddd;background:#2a2a2d;border:1px solid #ffffff28;border-radius:5px;font:inherit;font-size:12px}
  #mobile-deck button[aria-pressed=true] {color:#ffe0ab;background:#55432c;border-color:#be9b64}
  #mobile-deck .mobile-volume {
-   --thumb-size:24px;grid-column:1/-1;width:100%;height:52px;min-width:0;max-width:none;
+   --thumb-size:16px;grid-area:1/2/3/3;align-self:center;width:100%;height:52px;min-width:0;max-width:none;
    padding:0;margin:0;appearance:none;-webkit-appearance:none;background:transparent;touch-action:none;
  }
+ #mobile-deck .mobile-volume:focus {outline:none}
+ #mobile-deck .mobile-volume:focus-visible {outline:1px solid #c6a676;outline-offset:-3px;border-radius:6px}
  .mobile-volume::-webkit-slider-runnable-track {
-   height:8px;border-radius:4px;background:linear-gradient(to right,#d3b589 var(--volume-fill,100%),#545155 0);
+   height:4px;border-radius:2px;background:linear-gradient(to right,#d3b589 var(--volume-fill,100%),#545155 0);
  }
  .mobile-volume::-webkit-slider-thumb {
-   -webkit-appearance:none;width:var(--thumb-size);height:var(--thumb-size);margin-top:-8px;
+   -webkit-appearance:none;width:var(--thumb-size);height:var(--thumb-size);margin-top:-6px;
    border-radius:50%;background:#eed5ab;border:1px solid #9b805a;
  }
- .mobile-volume::-moz-range-track {height:8px;border-radius:4px;background:#545155}
- .mobile-volume::-moz-range-progress {height:8px;border-radius:4px;background:#d3b589}
+ .mobile-volume::-moz-range-track {height:4px;border-radius:2px;background:#545155}
+ .mobile-volume::-moz-range-progress {height:4px;border-radius:2px;background:#d3b589}
  .mobile-volume::-moz-range-thumb {width:var(--thumb-size);height:var(--thumb-size);border:0;border-radius:50%;background:#eed5ab}
- #mobile-deck .system-volume {grid-column:1/-1}
- @media (orientation:landscape) and (min-width:560px) {
-   #mobile-deck .mobile-transport {grid-template-columns:repeat(4,auto) minmax(150px,1fr)}
-   #mobile-deck .mobile-volume,#mobile-deck .system-volume {grid-column:5}
- }
+ #mobile-deck .system-volume {grid-area:1/2/3/3;align-self:center;text-align:right}
+ #mobile-deck .mobile-retry {grid-column:1/-1}
  .song.is-playing-row {background:#c8a97e12!important;box-shadow:inset 2px 0 #c8a97e}
 }
 
@@ -573,14 +574,14 @@
   <section id="mobile-deck" aria-label="当前播放器" hidden>
     <strong class="mobile-now"></strong>
     <div class="mobile-up-next" aria-live="polite"></div>
+    <input class="mobile-volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="音量">
+    <span class="system-volume" hidden>用音量键调节</span>
     <audio controls preload="none"></audio>
     <div class="mobile-transport">
       <button type="button" data-step="previous" aria-label="上一首">上一首</button>
       <button type="button" class="shuffle-button" aria-label="随机播放" aria-pressed="false">随机</button>
       <button type="button" data-mode="repeat" aria-label="单曲循环" aria-pressed="false">单曲</button>
       <button type="button" data-step="next" aria-label="下一首">下一首</button>
-      <input class="mobile-volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="音量">
-      <span class="system-volume" hidden>用音量键调节</span>
     </div>
     <button class="mobile-retry" type="button" hidden>重试播放</button>
   </section>

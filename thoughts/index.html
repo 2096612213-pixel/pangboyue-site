@@ -5,70 +5,185 @@
   <link rel="canonical" href="https://pangboyue.com/thoughts/">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/x-icon" href="../favicon.ico">
   <link rel="icon" type="image/png" sizes="16x16" href="../assets/icons/site-icon-v2-16.png">
   <link rel="icon" type="image/png" sizes="32x32" href="../assets/icons/site-icon-v2-32.png">
   <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
   <title>各种想法与认识 | 庞博约</title>
   <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; background: #111; color: #eee; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; }
-    main { width: min(900px, calc(100% - 48px)); margin: 0 auto; padding: 56px 0 120px; }
-    .back { color: #a5a5a5; text-decoration: none; font-size: 14px; }
-    .back:hover, .back:focus-visible { color: #fff; }
-    h1 { margin: 64px 0 12px; font-size: clamp(32px, 5vw, 48px); font-weight: 600; letter-spacing: -.03em; }
-    .intro { margin: 0 0 52px; color: #999; font-size: 16px; line-height: 1.7; }
-    .year { margin: 0 0 18px; color: #777; font-size: 13px; font-weight: 600; letter-spacing: .12em; }
-    .weeks { display: grid; gap: 14px; }
-    .week { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 24px 28px; border: 1px solid #2d2d2d; border-radius: 18px; background: #191919; color: inherit; text-decoration: none; transition: background .2s, border-color .2s, transform .2s; }
-    .week:hover, .week:focus-visible { background: #202020; border-color: #555; transform: translateY(-2px); }
-    .week-title { display: block; font-size: 21px; font-weight: 600; }
-    .week-date { display: block; margin-top: 8px; color: #999; font-size: 14px; }
-    .arrow { color: #999; font-size: 22px; }
-    .status { color: #999; line-height: 1.7; }
-    @media (max-width: 600px) { main { width: calc(100% - 32px); padding-top: 32px; } h1 { margin-top: 48px; } .week { padding: 20px; } .week-title { font-size: 18px; } }
+    :root {
+      color-scheme: light dark;
+      --page:#f5f5f7; --surface:#fff; --ink:#1d1d1f; --secondary:#67676e;
+      --quiet:#8b8b93; --line:#e3e3e8; --band:#f4f4f7; --hover:#eaeaf0;
+      --accent:#bc3027; --current:#fff0ec; --current-hover:#ffe3dc;
+      font:16px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;
+    }
+    @media (prefers-color-scheme:dark) {
+      :root {
+        --page:#131315; --surface:#1c1c1e; --ink:#f5f5f7; --secondary:#b0b0b8;
+        --quiet:#86868e; --line:#39393d; --band:#2a2a2e; --hover:#36363b;
+        --accent:#ff8176; --current:#3c2728; --current-hover:#4b2d2e;
+      }
+    }
+    * {box-sizing:border-box}
+    body {margin:0;min-height:100vh;background:var(--page);color:var(--ink)}
+    main {max-width:960px;margin:auto;padding:36px 36px 72px}
+    a {color:inherit;text-decoration:none}
+    .back {display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-size:15px}
+    .back::before,.arrow::after,.nav-arrow::after {
+      content:"";display:inline-block;width:.52em;height:.52em;border:solid currentColor;
+      border-width:1.8px 1.8px 0 0;transform:rotate(45deg)
+    }
+    .back::before,.previous::after {transform:rotate(-135deg)}
+    .back::before {margin-right:7px}
+    h1 {margin:22px 0 25px;font-size:clamp(27px,4vw,39px);letter-spacing:-.045em;line-height:1.2}
+    .calendar {padding:clamp(16px,3.5vw,34px);border:1px solid var(--line);border-radius:22px;background:var(--surface)}
+    .toolbar {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:26px}
+    h2,p {margin:0}
+    .year {display:block;color:var(--accent);font-size:15px;font-weight:600}
+    .month {display:block;font-size:clamp(34px,6vw,52px);font-weight:650;letter-spacing:-.055em;line-height:1.15}
+    .controls {display:flex;gap:2px}
+    .controls button {display:grid;place-items:center;min-width:44px;height:44px;padding:0 9px;border:0;border-radius:8px;background:none;color:var(--accent);font:inherit;cursor:pointer}
+    .controls button:disabled {color:var(--quiet);opacity:.45;cursor:default}
+    @media (hover:hover) { .controls button:enabled:hover,.week[href]:hover {background:var(--hover)} }
+    :focus-visible {outline:3px solid var(--accent);outline-offset:2px}
+    .calendar {--columns:clamp(50px,9vw,86px) repeat(7,minmax(0,1fr)) 14px}
+    .week,.weekdays {display:grid;grid-template-columns:var(--columns);align-items:center;text-align:center;padding:0 12px}
+    .weekdays {margin-bottom:10px;color:var(--secondary);font-size:13px}
+    .weekdays span:first-child {grid-column:2}
+    .weeks {display:grid;gap:8px}
+    .week {min-height:68px;border-radius:11px;background:var(--band);font-variant-numeric:tabular-nums}
+    .week-id {text-align:left;font-size:14px;font-weight:650;white-space:nowrap}
+    .day {display:grid;place-items:center;justify-self:center;width:32px;height:32px;font-size:17px}
+    .outside {color:var(--quiet)}
+    .arrow {color:var(--secondary);font-size:13px}
+    .current {background:var(--current);box-shadow:inset 3px 0 var(--accent)}
+    .current .week-id,.current .arrow {color:var(--accent)}
+    .current[href]:hover {background:var(--current-hover)}
+    .today {background:var(--accent);color:var(--surface);border-radius:50%;font-weight:650}
+    .unwritten {background:transparent;color:var(--quiet);border-bottom:1px solid var(--line);border-radius:0}
+    .status {color:var(--secondary)}
+    @media (max-width:580px) {
+      main {padding:16px 12px 44px}
+      h1 {margin:14px 4px 20px}
+      .calendar {--columns:46px repeat(7,minmax(0,1fr)) 9px;padding:16px 8px 12px;border-radius:16px}
+      .toolbar {margin:0 6px 20px}
+      .week,.weekdays {padding:0 6px}
+      .week {min-height:56px;border-radius:8px}
+      .week-id {font-size:12px}
+      .day {width:min(26px,100%);height:26px;font-size:15px}
+      .unwritten {border-radius:0}
+    }
+    [hidden] {display:none!important}
   </style>
 </head>
 <body>
   <main>
-    <a class="back" href="../index.html">← 返回主页</a>
+    <a class="back" href="../index.html">返回主页</a>
     <h1>各种想法与认识</h1>
-    <p class="intro">按周记录的想法与日记，从最近的一周往前翻阅。</p>
-    <section aria-label="周记目录">
-      <h2 class="year">周记</h2>
-      <div class="weeks" id="weeks"><p class="status">正在加载周记……</p></div>
+    <section class="calendar" aria-label="周记日历">
+      <p class="status" id="status" role="status">正在加载周记……</p>
+      <div id="calendar-view" hidden>
+        <div class="toolbar">
+          <h2 aria-live="polite"><span class="year" id="year"></span><span class="month" id="month"></span></h2>
+          <div class="controls" role="group" aria-label="切换月份">
+            <button type="button" class="nav-arrow previous" id="prev" aria-label="上个月"></button>
+            <button type="button" class="nav-arrow" id="next" aria-label="下个月"></button>
+          </div>
+        </div>
+        <div class="weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+        <div class="weeks" id="weeks"></div>
+      </div>
     </section>
   </main>
   <script type="module">
-    import { getWeeks } from "./api.js";
-    const container = document.getElementById('weeks');
-    getWeeks()
-      .then(weeks => {
-        container.replaceChildren();
-        weeks.sort((a, b) => b.week.localeCompare(a.week));
-        for (const entry of weeks) {
-          const link = document.createElement('a');
-          link.className = 'week';
-          link.href = `week.html?week=${encodeURIComponent(entry.week)}`;
-          const label = document.createElement('span');
-          const title = document.createElement('span');
-          title.className = 'week-title';
-          title.textContent = entry.title;
-          const date = document.createElement('span');
-          date.className = 'week-date';
-          date.textContent = entry.dateRange;
-          const arrow = document.createElement('span');
-          arrow.className = 'arrow';
-          arrow.setAttribute('aria-hidden', 'true');
-          arrow.textContent = '↗';
-          label.append(title, date);
-          link.append(label, arrow);
-          container.append(link);
+    import {getWeeks} from './api.js';
+    const day = 86400000;
+    const byId = id => document.getElementById(id);
+    const mondayOffset = date => (date.getUTCDay() + 6) % 7;
+    const monthKey = date => date.toISOString().slice(0, 7);
+    const dateOfMonth = key => new Date(key + '-01T00:00:00Z');
+    function mondayOfWeek(year, week) {
+      const fourth = new Date(Date.UTC(year, 0, 4));
+      return fourth.getTime() + ((week - 1) * 7 - mondayOffset(fourth)) * day;
+    }
+    function weekOfMonday(time) {
+      const year = new Date(time + 3 * day).getUTCFullYear();
+      return 1 + (time - mondayOfWeek(year, 1)) / (7 * day);
+    }
+    function span(className, text) {
+      const node = document.createElement('span');
+      node.className = className;
+      node.textContent = text;
+      return node;
+    }
+    function showCalendar(entries) {
+      const status = byId('status');
+      if (!entries.length) { status.textContent = '还没有周记。'; return; }
+      const byMonday = new Map(entries.map(entry => {
+        const [year, week] = entry.week.split('-W').map(Number);
+        return [mondayOfWeek(year, week), entry];
+      }));
+      const times = [...byMonday.keys()].sort((a,b) => a-b);
+      const first = monthKey(new Date(times[0]));
+      const last = monthKey(new Date(times.at(-1) + 6 * day));
+      const now = new Date();
+      const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+      const thisMonth = monthKey(new Date(today));
+      const requested = new URL(location.href).searchParams.get('month') || '';
+      const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) && requested >= first && requested <= last;
+      let active = validMonth ? requested : thisMonth >= first && thisMonth <= last ? thisMonth : last;
+      const prev = byId('prev'), next = byId('next');
+      function render() {
+        const start = dateOfMonth(active);
+        byId('year').textContent = start.getUTCFullYear() + ' 年';
+        byId('month').textContent = start.getUTCMonth() + 1 + '月';
+        prev.disabled = active === first;
+        next.disabled = active === last;
+        const end = Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1);
+        const rows = document.createDocumentFragment();
+        for (let t = start.getTime() - mondayOffset(start) * day; t < end; t += 7 * day) {
+          const entry = byMonday.get(t);
+          const row = document.createElement(entry ? 'a' : 'div');
+          row.className = entry ? 'week' : 'week unwritten';
+          if (entry) {
+            row.href = 'week.html?week=' + encodeURIComponent(entry.week);
+            row.setAttribute('aria-label', entry.title + '，' + entry.dateRange);
+          } else {
+            row.setAttribute('role', 'group');
+            row.setAttribute('aria-label', '第 ' + weekOfMonday(t) + ' 周，暂无周记');
+          }
+          if (today >= t && today < t + 7 * day) row.classList.add('current');
+          row.append(span('week-id', '第 ' + weekOfMonday(t) + ' 周'));
+          for (let i = 0; i < 7; i++) {
+            const time = t + i * day, date = new Date(time);
+            const label = span('day', date.getUTCDate());
+            if (date.getUTCMonth() !== start.getUTCMonth()) label.classList.add('outside');
+            if (time === today) { label.classList.add('today'); label.setAttribute('aria-current', 'date'); }
+            row.append(label);
+          }
+          if (entry) { const arrow = span('arrow', ''); arrow.setAttribute('aria-hidden','true'); row.append(arrow); }
+          rows.append(row);
         }
-        if (!weeks.length) container.textContent = '还没有周记。';
-      })
-      .catch(() => { container.textContent = '周记目录加载失败，请刷新后重试。'; });
+        byId('weeks').replaceChildren(rows);
+      }
+      function move(delta) {
+        const date = dateOfMonth(active);
+        date.setUTCMonth(date.getUTCMonth() + delta);
+        active = monthKey(date);
+        const url = new URL(location.href);
+        url.searchParams.set('month', active);
+        history.replaceState(null, '', url);
+        render();
+      }
+      prev.addEventListener('click', () => move(-1));
+      next.addEventListener('click', () => move(1));
+      render();
+      status.hidden = true;
+      byId('calendar-view').hidden = false;
+    }
+    getWeeks().then(showCalendar).catch(() => { byId('status').textContent = '周记目录加载失败，请刷新后重试。'; });
   </script>
 </body>
 </html>
