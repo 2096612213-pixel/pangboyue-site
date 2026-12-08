@@ -353,7 +353,95 @@ Master of Business Administration
 
 用自己爱的人是否也爱自己来定义自己是否成功
 
+哎我真绷不住了 我去露露乐檬旗舰店里面看衣服 里面全是相亲的男的给女的在买衣服 一件都是两三千块的 还有明显男的跟女的长相不匹配的 感觉都是里面的3分男在给6分女 在里面在买衣服 我真的绷不住 不好评价
 
+<img src="/thoughts/2026-W50/media/2026-12-08-01.jpg" alt="岳麓山爱晚亭重檐绿瓦与亭前游人" width="1125" height="1500" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-02.jpg" alt="爱晚亭石阶与绿瓦飞檐侧面" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-03.jpg" alt="古石井方形石栏与井口铁格栅" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-04.jpg" alt="古石井井口俯拍" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-05.jpg" alt="石板路旁的方形古井石栏" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-06.jpg" alt="从池塘畔远眺林间的爱晚亭" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-07.jpg" alt="池塘岸边游人与远处的爱晚亭" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-08.jpg" alt="山林小径间回望爱晚亭" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-09.jpg" alt="水塘倒影与对岸步道上的游人" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-10.jpg" alt="池塘水面与岸边红叶白墙建筑" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-11.jpg" alt="绿水池塘与林间白墙建筑" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-12.jpg" alt="山林步道与路边长椅" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-13.jpg" alt="山道上并肩散步的游人" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-14.jpg" alt="树干掩映下的山林步道与游人" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-15.jpg" alt="岳麓书院入口门廊与检票闸机" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-16.jpg" alt="书院展厅内的先贤画像与碑刻拓片" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-17.jpg" alt="庭院方形石水池中的太湖石假山" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-18.jpg" alt="水池中成群游动的红金锦鲤" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-19.jpg" alt="圣学渊源匾额下的先贤画像陈列" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-20.jpg" alt="岳麓书院庭院石板路与御书楼" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-21.jpg" alt="青瓦屋檐旁盘曲苍劲的古藤树干" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-22.jpg" alt="道南正脉展厅内的先贤立像画轴" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-23.jpg" alt="书院古树庭院与青瓦白墙院落" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-24.jpg" alt="岳麓书院门额与惟楚有材对联门庭" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-25.jpg" alt="大门石抱鼓上的花鸟浮雕细节" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-26.jpg" alt="红墙黄瓦的大成殿与石板甬道" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-27.jpg" alt="另一侧石抱鼓上的莲花禽鸟浮雕" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-28.jpg" alt="书院高台上的飞檐古亭" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-29.jpg" alt="教室里正在低头听课的同学们" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-30.jpg" alt="校园石板广场与冬日树林" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-31.jpg" alt="红墙建筑一角与广场绿植" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-32.jpg" alt="广场边缘成排的树木与落叶坡地" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-33.jpg" alt="广场栏杆外的冬日树林" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-34.jpg" alt="树林旁的校园红砖老楼" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-35.jpg" alt="红砖教学楼外停放的一排汽车" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-36.jpg" alt="桌上的金粒门龙眼桂花椰饮品" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-37.jpg" alt="鞋架上的红白配色 Air Jordan 1 Low" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-38.jpg" alt="手持展示米黄色 Air Jordan 4 球鞋" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-39.jpg" alt="超市货架上整齐排列的各色猫罐头" width="1707" height="1280" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-40.jpg" alt="红墙大成殿前的石板路与游人" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-41.jpg" alt="手持实战篮球鞋查看半透明外底纹路" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-42.jpg" alt="服装店挂架上的浅灰蓝色连帽羽绒服" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-43.jpg" alt="服装店展示的卡其棕色立领羽绒马甲" width="1280" height="1707" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W50/media/2026-12-08-44.jpg" alt="宠物货架上成排的皇家猫粮包装袋" width="1707" height="1280" loading="lazy" decoding="async">
 
 
 

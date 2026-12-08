@@ -21,14 +21,167 @@
   let activePalette=null;
   window.lyricContrastFor = y => lyricContrast(activePalette,.70,Math.max(0,Math.min(1,y)));
 
+  const metaCache = new Map();
+  async function fetchSongMeta(song, signal) {
+    if (metaCache.has(song.detailsFile)) return metaCache.get(song.detailsFile);
+    const response = await fetch(new URL(song.detailsFile, location.href), signal ? {signal, priority:'low'} : undefined);
+    if (!response.ok) throw Error('暂未读取到歌曲信息');
+    const meta = await response.json();
+    metaCache.set(song.detailsFile, meta);
+    return meta;
+  }
+
+  function mediaSessionHosts() {
+    const hosts = [];
+    if (typeof window !== 'undefined' && window.navigator?.mediaSession) hosts.push(window);
+    try {
+      if (typeof window !== 'undefined' && window.parent && window.parent !== window && window.parent.navigator?.mediaSession) {
+        hosts.push(window.parent);
+      }
+    } catch {}
+    return hosts;
+  }
+
+  let lastNavActionAt = 0;
+  function dispatchMediaNavigate(direction) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (now - lastNavActionAt < 150) return;
+    lastNavActionAt = now;
+    window.dispatchEvent(new CustomEvent('playlistnavigate', {detail: direction}));
+  }
+
+  function updateSystemMetadata({title = '', artist = '', album = '', cover = ''} = {}) {
+    const fallbackIcon = new URL('../apple-touch-icon.png', location.href).href;
+    const artwork = cover
+      ? [{src: new URL(cover, location.href).href, sizes: '192x192', type: 'image/jpeg'}]
+      : [{src: fallbackIcon, sizes: '180x180', type: 'image/png'}];
+    for (const host of mediaSessionHosts()) {
+      try {
+        if (typeof host.MediaMetadata === 'function') {
+          host.navigator.mediaSession.metadata = new host.MediaMetadata({
+            title: title || '最爱的歌曲',
+            artist: artist || '庞博约歌单',
+            album: album || '',
+            artwork,
+          });
+        }
+      } catch {}
+    }
+  }
+
+  function updateSystemPlaybackState() {
+    if (!selected) return;
+    const active = loading
+      ? shouldPlay
+      : Boolean(transport.intent || !audioEl.paused || ['playing','preparing','spinningUp','movingArm','loweringStylus'].includes(transport.state));
+    const state = active ? 'playing' : 'paused';
+    for (const host of mediaSessionHosts()) {
+      try { host.navigator.mediaSession.playbackState = state; } catch {}
+    }
+  }
+
+  function updateSystemPositionState() {
+    if (!selected) return;
+    const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0
+      ? audioEl.duration
+      : (typeof duration === 'number' && Number.isFinite(duration) && duration > 0 ? duration : 0);
+    if (dur <= 0) return;
+    const rawPos = audioEl.ended ? 0 : (transport.busy && Number.isFinite(transport.resumeTime) ? transport.resumeTime : (audioEl.currentTime || 0));
+    const position = Math.max(0, Math.min(dur, Number.isFinite(rawPos) ? rawPos : 0));
+    const playbackRate = Number.isFinite(audioEl.playbackRate) && audioEl.playbackRate > 0 ? audioEl.playbackRate : 1;
+    for (const host of mediaSessionHosts()) {
+      try {
+        host.navigator.mediaSession.setPositionState?.({duration: dur, playbackRate, position});
+      } catch {}
+    }
+  }
+
+  function seekTrackTo(seconds) {
+    if (!selected || !Number.isFinite(Number(seconds))) return;
+    const dur = (Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : (typeof duration === 'number' && duration > 0 ? duration : 0));
+    if (!audioEl.getAttribute('src')) {
+      const startAt = Math.max(0, Number(seconds));
+      selected = {...selected, startAt};
+      select({...selected, repeatOne: audioEl.dataset.repeatOne === 'true'});
+      return;
+    }
+    if (dur <= 0) return;
+    const target = Math.max(0, Math.min(dur, Number(seconds)));
+    const resume = Boolean(transport.intent || !audioEl.paused);
+    if (typeof seekTo === 'function') seekTo(target, resume);
+    else transport.seek(target, resume);
+    updateSystemPositionState();
+  }
+
+  function seekTrackBy(deltaSeconds) {
+    if (!selected || !Number.isFinite(Number(deltaSeconds))) return;
+    const base = transport.busy && Number.isFinite(transport.resumeTime) ? transport.resumeTime : (audioEl.currentTime || 0);
+    seekTrackTo(base + Number(deltaSeconds));
+  }
+
+  function playTrack() {
+    if (!selected) return;
+    if (failed) { select(selected); return; }
+    if (!loading && !audioEl.getAttribute('src')) {
+      select({...selected, repeatOne: audioEl.dataset.repeatOne === 'true'});
+      return;
+    }
+    shouldPlay = true;
+    if (loading) {
+      notify('loading');
+      updateSystemPlaybackState();
+      return;
+    }
+    if (!transport.intent) togglePlay(true);
+    updateSystemPlaybackState();
+  }
+
+  function bindSystemMediaControls() {
+    const handlers = [
+      ['play', () => playTrack()],
+      ['pause', () => { pause(); updateSystemPlaybackState(); }],
+      ['stop', () => { if (typeof stopTransport === 'function') stopTransport(); else pause(); updateSystemPlaybackState(); updateSystemPositionState(); }],
+      ['previoustrack', () => dispatchMediaNavigate(-1)],
+      ['nexttrack', () => dispatchMediaNavigate(1)],
+      ['seekto', details => { if (details && Number.isFinite(details.seekTime)) seekTrackTo(details.seekTime); }],
+      ['seekbackward', details => seekTrackBy(-(details?.seekOffset || 10))],
+      ['seekforward', details => seekTrackBy(details?.seekOffset || 10)],
+    ];
+    for (const host of mediaSessionHosts()) {
+      for (const [action, handler] of handlers) {
+        try { host.navigator.mediaSession.setActionHandler(action, handler); } catch {}
+      }
+    }
+  }
+
+  function clearSystemMediaControls() {
+    const actions = ['play','pause','stop','previoustrack','nexttrack','seekto','seekbackward','seekforward'];
+    for (const host of mediaSessionHosts()) {
+      try { host.navigator.mediaSession.playbackState = 'none'; } catch {}
+      for (const action of actions) {
+        try { host.navigator.mediaSession.setActionHandler(action, null); } catch {}
+      }
+    }
+  }
+
   async function setAmbient(song) {
     const generation=++paletteGeneration;
     let palette=palettes.get(song.file);
+    let meta=null;
+    try { meta = await fetchSongMeta(song); } catch {}
+    if (generation === paletteGeneration && selected?.file === song.file && meta) {
+      const [fallbackTitle, ...fallbackArtists] = song.title.split('—');
+      updateSystemMetadata({
+        title: meta.title || fallbackTitle.trim(),
+        artist: meta.artist || fallbackArtists.join('—').trim(),
+        album: meta.album || '',
+        cover: meta.cover || '',
+      });
+    }
     if (palette === undefined) {
       palette=null;
       try {
-        const response=await fetch(new URL(song.detailsFile, location.href)); if (!response.ok) throw Error('metadata');
-        const meta=await response.json(); if (!meta.cover) throw Error('no cover');
+        if (!meta?.cover) throw Error('no cover');
         const img=new Image(); img.src=new URL(meta.cover,location.href).href;
         await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;});
         const canvas=document.createElement('canvas'); canvas.width=canvas.height=32; const ctx=canvas.getContext('2d',{willReadFrequently:true}); ctx.drawImage(img,0,0,32,32);
@@ -61,7 +214,10 @@
     const [title, ...artists] = song.title.split('—');
     const artist = artists.join('—').trim();
     loading = true; shouldPlay = autoplay; currentAudioFile = null; isDemoMode = false;
+    bindSystemMediaControls();
     updateTrackLabels(title.trim(), artist); updateAlbumCover(null);
+    updateSystemMetadata({title: title.trim(), artist});
+    updateSystemPlaybackState();
     statusLine(autoplay ? '正在加载这张唱片…' : ''); setLyricsStatus(autoplay ? '正在连接音频' : ''); notify(autoplay ? 'loading' : 'paused');
     if (!autoplay) {
       // A restored selection displays its controls immediately. Defer even
@@ -69,7 +225,7 @@
       // metadata despite preload=none).
       setRepeatOne(song.repeatOne === true);
       saveCurrentPreferences = () => {};
-      loading = false; notify('paused'); return;
+      loading = false; updateSystemPlaybackState(); notify('paused'); return;
     }
     let revision = timelineRevision;
     const fail = message => {
@@ -117,6 +273,12 @@
       saveCurrentPreferences = () => savePosition(true);
       audioEl.addEventListener('timeupdate', () => savePosition(false), {signal});
       for (const type of ['pause','seeked','ended']) audioEl.addEventListener(type, () => savePosition(true), {signal});
+      for (const type of ['loadedmetadata','durationchange','timeupdate','playing','pause','seeked','ratechange','ended']) {
+        audioEl.addEventListener(type, () => {
+          updateSystemPositionState();
+          updateSystemPlaybackState();
+        }, {signal});
+      }
 
       let lastTime = audioEl.currentTime, lastAdvance = performance.now();
       let waitingSince = null, tagsStarted = false;
@@ -169,6 +331,7 @@
       }, {once:true});
       loading = false;
       if (shouldPlay) transport.play(true); else notify('paused');
+      updateSystemPlaybackState();
     } catch (error) {
       fail(error.message);
     }
@@ -191,11 +354,15 @@
     signal.addEventListener('abort', abort, {once:true});
     const timer = setTimeout(abort, 15000);
     try {
-      const response = await fetch(new URL(song.detailsFile, location.href), {signal:details.signal, priority:'low'});
-      if (!response.ok) throw Error('暂未读取到歌曲信息');
-      const meta = await response.json();
+      const meta = await fetchSongMeta(song, details.signal);
       if (!valid()) return;
       currentTrackMeta = {title, lookupTitle:meta.title || title, artist:meta.artist || artist, album:meta.album || ''};
+      updateSystemMetadata({
+        title: meta.title || title,
+        artist: meta.artist || artist,
+        album: meta.album || '',
+        cover: meta.cover || '',
+      });
       // A small thumbnail can wait until there is a playback buffer to spare.
       if (meta.cover) {
         let coverTimer;
@@ -262,12 +429,25 @@
   }, true);
   window.addEventListener('keydown', event => {
     if (event.target.matches('input,textarea,select,[contenteditable=true]')) return;
+    if (event.key === 'MediaTrackPrevious') { event.preventDefault(); dispatchMediaNavigate(-1); return; }
+    if (event.key === 'MediaTrackNext') { event.preventDefault(); dispatchMediaNavigate(1); return; }
+    if (event.key === 'MediaPlayPause') { event.preventDefault(); toggle(); return; }
+    if (event.key === 'MediaPlay') { event.preventDefault(); playTrack(); return; }
+    if (event.key === 'MediaPause') { event.preventDefault(); pause(); updateSystemPlaybackState(); return; }
+    if (event.key === 'MediaStop') { event.preventDefault(); if (typeof stopTransport === 'function') stopTransport(); else pause(); updateSystemPlaybackState(); return; }
+    if (!event.metaKey && !event.ctrlKey && !event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') && event.target.id !== 'vis-canvas') {
+      event.preventDefault();
+      seekTrackBy(event.key === 'ArrowLeft' ? -5 : 5);
+      return;
+    }
     if (event.code === 'Space' && (failed || loading || (selected && !audioEl.getAttribute('src')))) {
       event.preventDefault(); event.stopImmediatePropagation();
       if (failed) select(selected); else toggle();
-    } else if (event.key === 'Escape' && loading) {shouldPlay=false;notify('paused');}
+    } else if (event.key === 'Escape' && loading) {shouldPlay=false;updateSystemPlaybackState();notify('paused');}
   }, true);
   document.addEventListener('transportstatechange', event => {
+    updateSystemPlaybackState();
+    updateSystemPositionState();
     if (!loading && !failed) notify(event.detail.state, transport.error || '');
   });
   for (const [id, direction] of [['btn-prev',-1], ['btn-next',1]]) {
@@ -289,7 +469,7 @@
     window.dispatchEvent(new CustomEvent('playlistpreferences', {detail: {file:selected?.file ?? null, repeatOne:enabled}}));
   });
   window.addEventListener('pagehide', () => saveCurrentPreferences());
-  window.vinylPlayer = {select, toggle, pause, setShuffle(value) { document.getElementById('btn-shuffle').setAttribute('aria-pressed', String(Boolean(value))); }, setRepeatOne, save: () => saveCurrentPreferences(), destroy() {selected=null; clearCurrentTrack(); currentAudioFile=null; updateAlbumCover(null);}};
+  window.vinylPlayer = {select, play: playTrack, toggle, pause, seekTo: seekTrackTo, seekBy: seekTrackBy, setShuffle(value) { document.getElementById('btn-shuffle').setAttribute('aria-pressed', String(Boolean(value))); }, setRepeatOne, save: () => saveCurrentPreferences(), destroy() {selected=null; clearSystemMediaControls(); clearCurrentTrack(); currentAudioFile=null; updateAlbumCover(null);}};
   updateTrackLabels('最爱的歌曲', '选择一首，开始听');
   statusLine('从右侧选择一首歌'); setLyricsStatus('');
 })();

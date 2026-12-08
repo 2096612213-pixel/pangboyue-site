@@ -27,7 +27,7 @@ export function createVinylPlayer({onState, onNavigate, onPreferences}) {
         stage.classList.remove('is-loading'); stage.classList.add('is-ready');
         playerAPI = win.vinylPlayer; resolve(playerAPI);
       }, {once:true});
-      frame.src = new URL('./vinyl-player.html?v=fe2be06eff8f', import.meta.url).href;
+      frame.src = new URL('./vinyl-player.html?v=e1d60cf6105a', import.meta.url).href;
       stage.append(frame);
     });
     return pending;
@@ -53,6 +53,10 @@ export function createVinylPlayer({onState, onNavigate, onPreferences}) {
     },
     setShuffle(value) { if (playerAPI) playerAPI.setShuffle(value); else ready().then(player => { if (!disposed) player.setShuffle(value); }).catch(() => {}); },
     setRepeatOne(value) { if (playerAPI) playerAPI.setRepeatOne(value); else ready().then(player => { if (!disposed) player.setRepeatOne(value); }).catch(() => {}); },
+    play() { playerAPI?.play?.(); },
+    toggle() { playerAPI?.toggle?.(); },
+    pause() { playerAPI?.pause?.(); },
+    seekBy(delta) { playerAPI?.seekBy?.(delta); },
     save() { frame?.contentWindow?.vinylPlayer?.save(); },
     destroy() {
       disposed = true; frame?.contentWindow?.vinylPlayer?.destroy(); frame?.remove();

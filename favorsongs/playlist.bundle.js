@@ -1316,7 +1316,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false} = {
   render();
   try {
     if (desktopPlayer) { desktopPlayer.select(playbackSong(song), {autoplay: !restore}); return; }
-    desktopModule ||= import('./vinyl-desktop.js?v=af02e941bd65');
+    desktopModule ||= import('./vinyl-desktop.js?v=ad8c877d7635');
     let loadTimer;
     const {createVinylPlayer} = await Promise.race([desktopModule, new Promise((_, reject) => {
       loadTimer = setTimeout(() => reject(Error('播放器加载超时，请重试')), 30000);
@@ -1338,7 +1338,8 @@ async function selectDesktopSong(song, {restore = false, navigation = false} = {
 flowLayout.addEventListener('change', () => {
   saveMobilePosition(true);
   if (mobileSong && 'mediaSession' in navigator) {
-    for (const action of ['play','pause','nexttrack','previoustrack']) {
+    try { navigator.mediaSession.playbackState = 'none'; } catch {}
+    for (const action of ['play','pause','stop','nexttrack','previoustrack','seekto','seekbackward','seekforward']) {
       try { navigator.mediaSession.setActionHandler(action, null); } catch {}
     }
   }
@@ -1438,6 +1439,23 @@ function loadMobileSource(position, autoplay) {
   media.src = audioPath(mobileSong);
   if (autoplay) playMobile();
 }
+function updateMobilePositionState() {
+  if (!mobileSong || !('mediaSession' in navigator)) return;
+  if (!Number.isFinite(media.duration) || media.duration <= 0) return;
+  const pos = Math.max(0, Math.min(media.duration, Number.isFinite(media.currentTime) ? media.currentTime : 0));
+  const rate = Number.isFinite(media.playbackRate) && media.playbackRate > 0 ? media.playbackRate : 1;
+  try { navigator.mediaSession.setPositionState?.({duration: media.duration, playbackRate: rate, position: pos}); } catch {}
+}
+function seekMobileTo(seconds) {
+  if (!mobileSong || !Number.isFinite(Number(seconds))) return;
+  if (!media.getAttribute('src')) {
+    loadMobileSource(Math.max(0, Number(seconds)), true);
+    return;
+  }
+  if (!Number.isFinite(media.duration) || media.duration <= 0) return;
+  media.currentTime = Math.max(0, Math.min(media.duration, Number(seconds)));
+  updateMobilePositionState();
+}
 function selectMobileSong(song, autoplay = true) {
   if (mobileSong === song) {
     if (autoplay && media.error) loadMobileSource(pendingSeek || media.currentTime || 0, true);
@@ -1455,7 +1473,16 @@ function selectMobileSong(song, autoplay = true) {
     previous.setAttribute('aria-pressed', 'false');
   }
   if (!mobileSong && 'mediaSession' in navigator) {
-    const actions = {play:playMobile, pause:() => media.pause(), nexttrack:() => navigateTrack(1), previoustrack:() => navigateTrack(-1)};
+    const actions = {
+      play: playMobile,
+      pause: () => media.pause(),
+      stop: () => { media.pause(); media.currentTime = 0; updateMobilePositionState(); },
+      nexttrack: () => navigateTrack(1),
+      previoustrack: () => navigateTrack(-1),
+      seekto: details => { if (details && Number.isFinite(details.seekTime)) seekMobileTo(details.seekTime); },
+      seekbackward: details => seekMobileTo((media.currentTime || 0) - (details?.seekOffset || 10)),
+      seekforward: details => seekMobileTo((media.currentTime || 0) + (details?.seekOffset || 10)),
+    };
     for (const [action, handler] of Object.entries(actions)) {
       try { navigator.mediaSession.setActionHandler(action, handler); } catch {}
     }
@@ -1476,22 +1503,50 @@ function selectMobileSong(song, autoplay = true) {
   loadMobileSource(preferences.get().position, autoplay);
   if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
     const [title, ...artist] = song.title.split('—');
-    navigator.mediaSession.metadata = new MediaMetadata({title:title.trim(), artist:artist.join('—').trim()});
+    const cleanTitle = title.trim(), cleanArtist = artist.join('—').trim();
+    const fallbackArtwork = [{src: new URL('../apple-touch-icon.png', location.href).href, sizes: '180x180', type: 'image/png'}];
+    navigator.mediaSession.metadata = new MediaMetadata({title: cleanTitle, artist: cleanArtist, artwork: fallbackArtwork});
+    const expectedSong = song;
+    fetch(`details/${song.file.replace(/\.(?:mp3|m4a)$/i, '.json')}?v=${STREAM_REVISION}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(meta => {
+        if (!meta || mobileSong !== expectedSong) return;
+        const artwork = meta.cover
+          ? [{src: new URL(meta.cover, location.href).href, sizes: '192x192', type: 'image/jpeg'}]
+          : fallbackArtwork;
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: meta.title || cleanTitle,
+          artist: meta.artist || cleanArtist,
+          album: meta.album || '',
+          artwork,
+        });
+      })
+      .catch(() => {});
   }
 }
 media.addEventListener('loadedmetadata', () => {
   if (pendingSeek && Number.isFinite(media.duration))
     media.currentTime = Math.min(pendingSeek, Math.max(0, media.duration - .1));
   pendingSeek = 0;
+  updateMobilePositionState();
 });
-media.addEventListener('timeupdate', () => saveMobilePosition(false));
-media.addEventListener('seeked', () => saveMobilePosition(true));
-media.addEventListener('pause', () => { saveMobilePosition(true); syncMobileRow(); });
+media.addEventListener('durationchange', updateMobilePositionState);
+media.addEventListener('ratechange', updateMobilePositionState);
+media.addEventListener('timeupdate', () => { saveMobilePosition(false); updateMobilePositionState(); });
+media.addEventListener('seeked', () => { saveMobilePosition(true); updateMobilePositionState(); });
+media.addEventListener('pause', () => {
+  saveMobilePosition(true); syncMobileRow(); updateMobilePositionState();
+  if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'paused'; } catch {}
+});
 media.addEventListener('play', () => {
   if (volumeContext && volumeContext.state !== 'running') volumeContext.resume().catch(() => {});
   syncMobileRow();
+  if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'playing'; } catch {}
 });
-media.addEventListener('playing', () => { retryButton.hidden = true; syncMobileRow(); });
+media.addEventListener('playing', () => {
+  retryButton.hidden = true; syncMobileRow(); updateMobilePositionState();
+  if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'playing'; } catch {}
+});
 media.addEventListener('ended', () => {
   if (!mobileSong || !media.ended) return;
   saveMobilePosition(true);
@@ -2062,4 +2117,53 @@ document.querySelector('#dismiss-playlist-storage').addEventListener('click', ()
 addEventListener('pageshow', event => {
   if (event.persisted && !preferences.hasConsent()) consentPanel.hidden = false;
 });
+let lastHardwareKeyAt = 0;
+addEventListener('keydown', event => {
+  const inInteractive = event.target?.matches?.('input, textarea, select, [contenteditable=true]');
+  const now = performance.now();
+  if (['MediaTrackPrevious', 'MediaTrackNext', 'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop'].includes(event.key)) {
+    if (now - lastHardwareKeyAt < 150) return;
+    lastHardwareKeyAt = now;
+    event.preventDefault();
+    if (event.key === 'MediaTrackPrevious') { navigateTrack(-1); return; }
+    if (event.key === 'MediaTrackNext') { navigateTrack(1); return; }
+    if (flowLayout.matches) {
+      if (!mobileSong && songs.length) { selectMobileSong(songs[Math.max(0, activeIndex)]); return; }
+      if (event.key === 'MediaPlay') playMobile();
+      else if (event.key === 'MediaPause' || event.key === 'MediaStop') media.pause();
+      else if (media.paused) playMobile(); else media.pause();
+    } else {
+      if (activeIndex < 0 && songs.length) { selectDesktopSong(songs[0]); return; }
+      if (event.key === 'MediaPlay') desktopPlayer?.play?.();
+      else if (event.key === 'MediaPause' || event.key === 'MediaStop') desktopPlayer?.pause?.();
+      else if (desktopPlayer) desktopPlayer.toggle();
+      else if (activeIndex >= 0) selectDesktopSong(songs[activeIndex]);
+    }
+    return;
+  }
+  if (inInteractive || event.metaKey || event.ctrlKey || event.altKey) return;
+  const onControl = event.target?.closest?.('button, a, audio, #song-alphabet');
+  if (event.code === 'Space' && !onControl) {
+    if (flowLayout.matches && mobileSong) {
+      event.preventDefault();
+      if (media.paused) playMobile(); else media.pause();
+    } else if (!flowLayout.matches && activeIndex >= 0) {
+      event.preventDefault();
+      if (desktopPlayer) desktopPlayer.toggle();
+      else selectDesktopSong(songs[activeIndex]);
+    }
+    return;
+  }
+  if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !onControl) {
+    const delta = event.key === 'ArrowLeft' ? -5 : 5;
+    if (flowLayout.matches && mobileSong) {
+      event.preventDefault();
+      seekMobileTo((media.currentTime || 0) + delta);
+    } else if (!flowLayout.matches && activeIndex >= 0 && desktopPlayer) {
+      event.preventDefault();
+      desktopPlayer.seekBy(delta);
+    }
+  }
+});
+
 applyStoredPreferences();
