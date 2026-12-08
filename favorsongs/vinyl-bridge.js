@@ -144,8 +144,8 @@
       ['previoustrack', () => dispatchMediaNavigate(-1)],
       ['nexttrack', () => dispatchMediaNavigate(1)],
       ['seekto', details => { if (details && Number.isFinite(details.seekTime)) seekTrackTo(details.seekTime); }],
-      ['seekbackward', details => seekTrackBy(-(details?.seekOffset || 10))],
-      ['seekforward', details => seekTrackBy(details?.seekOffset || 10)],
+      ['seekbackward', null],
+      ['seekforward', null],
     ];
     for (const host of mediaSessionHosts()) {
       for (const [action, handler] of handlers) {
@@ -437,7 +437,7 @@
     if (event.key === 'MediaStop') { event.preventDefault(); if (typeof stopTransport === 'function') stopTransport(); else pause(); updateSystemPlaybackState(); return; }
     if (!event.metaKey && !event.ctrlKey && !event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') && event.target.id !== 'vis-canvas') {
       event.preventDefault();
-      seekTrackBy(event.key === 'ArrowLeft' ? -5 : 5);
+      dispatchMediaNavigate(event.key === 'ArrowLeft' ? -1 : 1);
       return;
     }
     if (event.code === 'Space' && (failed || loading || (selected && !audioEl.getAttribute('src')))) {

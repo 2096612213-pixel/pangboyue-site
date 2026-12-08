@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 
 <head>
-  <link rel="modulepreload" href="playlist.bundle.js?v=1e09fd3ed724">
+  <link rel="modulepreload" href="playlist.bundle.js?v=c97ca86f74ad">
   <meta name="description" content="庞博约最爱的歌曲列表与播放器。">
   <link rel="canonical" href="https://pangboyue.com/favorsongs/">
   <link rel="icon" type="image/x-icon" href="../favicon.ico">
@@ -431,11 +431,11 @@
  .back,.title,.subtitle {left:var(--gutter)}
  .song-search {padding:0;border:0;border-radius:0;background:#09090a;box-shadow:none}
  .song-search {isolation:isolate}
- .song-search {display:grid;grid-template-rows:50px minmax(16px,1fr) 27px 36px;row-gap:8px;height:155px}
+ .song-search {display:grid;grid-template-rows:50px minmax(16px,auto) 27px 36px;row-gap:8px;min-height:155px;height:auto}
  .song-search .search-status,.song-search .audio-quality,.song-search .sort-buttons {margin:0;min-height:0}
  .song-search .audio-quality select {height:27px;padding:2px 8px}
  .song-search .sort-buttons button {min-height:36px;padding:4px 8px}
- .song-search::before {content:"";position:absolute;z-index:-1;left:calc(-1 * var(--grid-gap));right:calc(-1 * var(--queue-right));top:-23px;bottom:-88px;background:#09090a;box-shadow:0 8px 14px #09090a;pointer-events:auto;cursor:default}
+ .song-search::before {content:"";position:absolute;z-index:-1;left:-6px;right:-6px;top:-23px;bottom:-12px;background:#09090a;pointer-events:auto;cursor:default}
  .search-glass {border-radius:7px;background:#171718}
  .sort-buttons button {border-radius:7px;box-shadow:none}
  .songs {--card-height:70px;--card-gap:0px; padding-inline:4px}
@@ -631,7 +631,7 @@
     <button class="playlist-consent-allow" id="allow-playlist-storage" type="button">允许存储</button>
   </aside>
 
-  <script type="module" src="playlist.bundle.js?v=1e09fd3ed724"></script>
+  <script type="module" src="playlist.bundle.js?v=c97ca86f74ad"></script>
 </body>
 
 </html>

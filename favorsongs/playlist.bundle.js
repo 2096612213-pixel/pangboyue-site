@@ -1316,7 +1316,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false} = {
   render();
   try {
     if (desktopPlayer) { desktopPlayer.select(playbackSong(song), {autoplay: !restore}); return; }
-    desktopModule ||= import('./vinyl-desktop.js?v=ad8c877d7635');
+    desktopModule ||= import('./vinyl-desktop.js?v=243b6ef91ddf');
     let loadTimer;
     const {createVinylPlayer} = await Promise.race([desktopModule, new Promise((_, reject) => {
       loadTimer = setTimeout(() => reject(Error('播放器加载超时，请重试')), 30000);
@@ -1480,8 +1480,8 @@ function selectMobileSong(song, autoplay = true) {
       nexttrack: () => navigateTrack(1),
       previoustrack: () => navigateTrack(-1),
       seekto: details => { if (details && Number.isFinite(details.seekTime)) seekMobileTo(details.seekTime); },
-      seekbackward: details => seekMobileTo((media.currentTime || 0) - (details?.seekOffset || 10)),
-      seekforward: details => seekMobileTo((media.currentTime || 0) + (details?.seekOffset || 10)),
+      seekbackward: null,
+      seekforward: null,
     };
     for (const [action, handler] of Object.entries(actions)) {
       try { navigator.mediaSession.setActionHandler(action, handler); } catch {}
@@ -2155,13 +2155,9 @@ addEventListener('keydown', event => {
     return;
   }
   if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !onControl) {
-    const delta = event.key === 'ArrowLeft' ? -5 : 5;
-    if (flowLayout.matches && mobileSong) {
+    if ((flowLayout.matches && mobileSong) || (!flowLayout.matches && songs.length)) {
       event.preventDefault();
-      seekMobileTo((media.currentTime || 0) + delta);
-    } else if (!flowLayout.matches && activeIndex >= 0 && desktopPlayer) {
-      event.preventDefault();
-      desktopPlayer.seekBy(delta);
+      navigateTrack(event.key === 'ArrowLeft' ? -1 : 1);
     }
   }
 });
