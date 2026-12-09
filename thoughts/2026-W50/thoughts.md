@@ -444,5 +444,13 @@ Master of Business Administration
 <img src="/thoughts/2026-W50/media/2026-12-08-44.jpg" alt="宠物货架上成排的皇家猫粮包装袋" width="1707" height="1280" loading="lazy" decoding="async">
 
 
+## 2026-12-09
+
+唉 我想明白了 读完研 读完博我还是去考公吧 随便考个啥岗位行了 考公才是宇宙的尽头
+
+教职和公务员才是宇宙的尽头
+
+
+
 
 

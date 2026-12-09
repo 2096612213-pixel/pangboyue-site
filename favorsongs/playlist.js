@@ -245,7 +245,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false} = {
   render();
   try {
     if (desktopPlayer) { desktopPlayer.select(playbackSong(song), {autoplay: !restore}); return; }
-    desktopModule ||= import('./vinyl-desktop.js?v=243b6ef91ddf');
+    desktopModule ||= import('./vinyl-desktop.js?v=224451171454');
     let loadTimer;
     const {createVinylPlayer} = await Promise.race([desktopModule, new Promise((_, reject) => {
       loadTimer = setTimeout(() => reject(Error('播放器加载超时，请重试')), 30000);
@@ -353,10 +353,32 @@ function syncMobileRow() {
   button.setAttribute('aria-label', (playing ? '暂停 ' : '播放 ') + mobileSong.title);
   button.setAttribute('aria-pressed', String(playing));
 }
+function bindMobileMediaSession() {
+  if (!mobileSong || !('mediaSession' in navigator)) return;
+  const actions = [
+    ['play', playMobile],
+    ['pause', () => media.pause()],
+    ['previoustrack', () => navigateTrack(-1)],
+    ['nexttrack', () => navigateTrack(1)],
+    ['seekto', details => { if (details && Number.isFinite(details.seekTime)) seekMobileTo(details.seekTime); }],
+    ['seekbackward', null],
+    ['seekforward', null],
+  ];
+  for (const [action, handler] of actions) {
+    try {
+      if (handler) navigator.mediaSession.setActionHandler(action, null);
+      navigator.mediaSession.setActionHandler(action, handler);
+    } catch {}
+  }
+}
 function playMobile() {
   const request = ++mobileRequest;
   if (volumeContext && volumeContext.state !== 'running') volumeContext.resume().catch(() => {});
-  media.play().catch(error => {
+  const playing = media.play();
+  bindMobileMediaSession();
+  Promise.resolve(playing).then(() => {
+    if (request === mobileRequest) bindMobileMediaSession();
+  }).catch(error => {
     if (request === mobileRequest && error.name !== 'AbortError') retryButton.hidden = false;
   });
 }
@@ -401,21 +423,6 @@ function selectMobileSong(song, autoplay = true) {
     previous.setAttribute('aria-label', '播放 ' + mobileSong?.title);
     previous.setAttribute('aria-pressed', 'false');
   }
-  if (!mobileSong && 'mediaSession' in navigator) {
-    const actions = {
-      play: playMobile,
-      pause: () => media.pause(),
-      stop: () => { media.pause(); media.currentTime = 0; updateMobilePositionState(); },
-      nexttrack: () => navigateTrack(1),
-      previoustrack: () => navigateTrack(-1),
-      seekto: details => { if (details && Number.isFinite(details.seekTime)) seekMobileTo(details.seekTime); },
-      seekbackward: null,
-      seekforward: null,
-    };
-    for (const [action, handler] of Object.entries(actions)) {
-      try { navigator.mediaSession.setActionHandler(action, handler); } catch {}
-    }
-  }
   mobileSong = song;
   rememberSelection(song);
   shuffle.choose(song.file);
@@ -430,6 +437,7 @@ function selectMobileSong(song, autoplay = true) {
   }
   refreshMobileControls();
   loadMobileSource(preferences.get().position, autoplay);
+  bindMobileMediaSession();
   if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
     const [title, ...artist] = song.title.split('—');
     const cleanTitle = title.trim(), cleanArtist = artist.join('—').trim();
@@ -457,6 +465,7 @@ media.addEventListener('loadedmetadata', () => {
   if (pendingSeek && Number.isFinite(media.duration))
     media.currentTime = Math.min(pendingSeek, Math.max(0, media.duration - .1));
   pendingSeek = 0;
+  bindMobileMediaSession();
   updateMobilePositionState();
 });
 media.addEventListener('durationchange', updateMobilePositionState);
@@ -470,10 +479,13 @@ media.addEventListener('pause', () => {
 media.addEventListener('play', () => {
   if (volumeContext && volumeContext.state !== 'running') volumeContext.resume().catch(() => {});
   syncMobileRow();
+  bindMobileMediaSession();
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'playing'; } catch {}
 });
 media.addEventListener('playing', () => {
-  retryButton.hidden = true; syncMobileRow(); updateMobilePositionState();
+  retryButton.hidden = true; syncMobileRow();
+  bindMobileMediaSession();
+  updateMobilePositionState();
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'playing'; } catch {}
 });
 media.addEventListener('ended', () => {

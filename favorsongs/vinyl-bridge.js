@@ -140,7 +140,6 @@
     const handlers = [
       ['play', () => playTrack()],
       ['pause', () => { pause(); updateSystemPlaybackState(); }],
-      ['stop', () => { if (typeof stopTransport === 'function') stopTransport(); else pause(); updateSystemPlaybackState(); updateSystemPositionState(); }],
       ['previoustrack', () => dispatchMediaNavigate(-1)],
       ['nexttrack', () => dispatchMediaNavigate(1)],
       ['seekto', details => { if (details && Number.isFinite(details.seekTime)) seekTrackTo(details.seekTime); }],
@@ -149,7 +148,10 @@
     ];
     for (const host of mediaSessionHosts()) {
       for (const [action, handler] of handlers) {
-        try { host.navigator.mediaSession.setActionHandler(action, handler); } catch {}
+        try {
+          if (handler) host.navigator.mediaSession.setActionHandler(action, null);
+          host.navigator.mediaSession.setActionHandler(action, handler);
+        } catch {}
       }
     }
   }
@@ -273,6 +275,9 @@
       saveCurrentPreferences = () => savePosition(true);
       audioEl.addEventListener('timeupdate', () => savePosition(false), {signal});
       for (const type of ['pause','seeked','ended']) audioEl.addEventListener(type, () => savePosition(true), {signal});
+      for (const type of ['loadedmetadata','play','playing']) {
+        audioEl.addEventListener(type, () => bindSystemMediaControls(), {signal});
+      }
       for (const type of ['loadedmetadata','durationchange','timeupdate','playing','pause','seeked','ratechange','ended']) {
         audioEl.addEventListener(type, () => {
           updateSystemPositionState();
