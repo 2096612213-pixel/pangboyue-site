@@ -864,4 +864,6 @@ export const songs = [
   {"title":"日不落 — 蔡依林","file":"2026-12-05-ri-bu-luo.mp3","addedAt":"2026-12-05"},
   {"title":"东风破 — 周杰伦","file":"2026-12-05-dong-feng-po.mp3","addedAt":"2026-12-05"},
   {"title":"17岁女生的温柔 — Sweety","file":"2026-12-05-17sui-sweety.mp3","addedAt":"2026-12-05"},
+  {"title":"美人鱼（DJ慢摇版） — 林俊杰","file":"2026-12-13-mei-ren-yu-dj.m4a","addedAt":"2026-12-13"},
+  {"title":"梦醒时分 — 陈淑桦","file":"2026-12-13-meng-xing-shi-fen.m4a","addedAt":"2026-12-13"},
 ];

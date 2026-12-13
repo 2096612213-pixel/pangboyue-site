@@ -509,9 +509,28 @@ Master of Business Administration
 
 今天追完了95版的EVA 26集
 
+新世纪福音战士 EVANGELION 福音
+
+
+
+
+
 ## 2026-12-12
 
 感觉今天的六级捐了呀 又捐了28块钱
+
+## 2026-12-13
+
+<video controls playsinline preload="none" poster="/thoughts/2026-W50/media/2026-12-13-video-01-poster.jpg" aria-label="美人鱼（DJ慢摇版） — 林俊杰">
+  <source src="/thoughts/2026-W50/media/2026-12-13-video-01.mp4?v=944b75a41838" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W50/media/2026-12-13-video-01.mp4?v=944b75a41838">打开视频</a>观看。
+</video>
+
+<video controls playsinline preload="none" poster="/thoughts/2026-W50/media/2026-12-13-video-02-poster.jpg" aria-label="梦醒时分 — 陈淑桦">
+  <source src="/thoughts/2026-W50/media/2026-12-13-video-02.mp4?v=e7c56b41e0ee" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W50/media/2026-12-13-video-02.mp4?v=e7c56b41e0ee">打开视频</a>观看。
+</video>
+
 
 
 
