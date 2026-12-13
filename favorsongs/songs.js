@@ -866,4 +866,6 @@ export const songs = [
   {"title":"17岁女生的温柔 — Sweety","file":"2026-12-05-17sui-sweety.mp3","addedAt":"2026-12-05"},
   {"title":"美人鱼（DJ慢摇版） — 林俊杰","file":"2026-12-13-mei-ren-yu-dj.m4a","addedAt":"2026-12-13"},
   {"title":"梦醒时分 — 陈淑桦","file":"2026-12-13-meng-xing-shi-fen.m4a","addedAt":"2026-12-13"},
+  {"title":"残酷天使的行动纲领（钢琴版） — Animenz","file":"2026-12-13-can-ku-tian-shi-piano-animenz.m4a","addedAt":"2026-12-13"},
+  {"title":"残酷天使的行动纲领（合唱版） — 绫波丽、明日香、葛城美里","file":"2026-12-13-can-ku-tian-shi-chorus.m4a","addedAt":"2026-12-13"},
 ];

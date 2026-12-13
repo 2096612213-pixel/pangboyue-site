@@ -531,6 +531,16 @@ Master of Business Administration
   你的浏览器不支持视频播放，可<a href="/thoughts/2026-W50/media/2026-12-13-video-02.mp4?v=e7c56b41e0ee">打开视频</a>观看。
 </video>
 
+<video controls playsinline preload="none" poster="/thoughts/2026-W50/media/2026-12-13-video-03-poster.jpg" aria-label="残酷天使的行动纲领（钢琴版） — Animenz">
+  <source src="/thoughts/2026-W50/media/2026-12-13-video-03.mp4?v=3239036b223d" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W50/media/2026-12-13-video-03.mp4?v=3239036b223d">打开视频</a>观看。
+</video>
+
+<video controls playsinline preload="none" poster="/thoughts/2026-W50/media/2026-12-13-video-04-poster.jpg" aria-label="残酷天使的行动纲领（合唱版） — 绫波丽、明日香、葛城美里">
+  <source src="/thoughts/2026-W50/media/2026-12-13-video-04.mp4?v=e3c8db3d430c" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W50/media/2026-12-13-video-04.mp4?v=e3c8db3d430c">打开视频</a>观看。
+</video>
+
 
 
 
