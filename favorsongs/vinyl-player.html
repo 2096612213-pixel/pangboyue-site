@@ -3084,7 +3084,15 @@ class VinylSurfaceLighting {render(angle){tonearmMetalLighting.setRecordAngle(an
         audioCtx=window.parent.__favoriteVinylAudioContext||new Context();analyser=audioCtx.createAnalyser();analyser.fftSize=128;
         freqData=new Uint8Array(analyser.frequencyBinCount);
       }
-      const resumed=audioCtx.state==='suspended'?audioCtx.resume():Promise.resolve();
+      if(!audioCtx.__autoResumeBound){
+        audioCtx.__autoResumeBound=true;
+        audioCtx.addEventListener?.('statechange',()=>{
+          if(transport?.intent&&audioCtx.state!=='running'&&audioCtx.state!=='closed'){
+            audioCtx.resume().catch(()=>{});
+          }
+        });
+      }
+      const resumed=audioCtx.state!=='running'?audioCtx.resume():Promise.resolve();
       return Promise.resolve(resumed).then(()=>{if(audioCtx.state!=='running')throw Error('音频尚未获得播放授权');});
     }
 
@@ -3510,6 +3518,7 @@ class TurntableTransport {
     this.resumeTime = 0;
     this.pendingPlay = false;
     this.managedSeek = false;
+    this.expectingInternalPause = false;
     this.error = '';
     this.outputOpen = false;
     this.history = [];
@@ -3559,10 +3568,14 @@ class TurntableTransport {
     this.outputOpen = open;
     this.io.gate(open);
   }
+  pauseMediaInternally() {
+    if (!this.media.paused) this.expectingInternalPause = true;
+    this.media.pause();
+  }
   silence() {
     this.gate(false);
     if (!this.priming) this.resumeTime = this.media.currentTime || 0;
-    this.media.pause();
+    this.pauseMediaInternally();
     this.audioStarting = false;
   }
   move(target, seconds) {
@@ -3600,12 +3613,13 @@ class TurntableTransport {
     if (this.primedRevision === revision) return;
     this.gate(false);
     this.priming = true;
+    this.expectingInternalPause = false;
     let warming;
     try { warming = this.media.play(); }
     catch (error) { warming = Promise.reject(error); }
     Promise.resolve(warming).then(() => {
       if (revision !== this.sourceRevision || token !== this.primeToken) { this.enforce(); return; }
-      this.media.pause();
+      this.pauseMediaInternally();
       this.managedSeek = true;
       try { this.media.currentTime = this.resumeTime; } catch (_) {}
       this.priming = false;
@@ -3669,6 +3683,7 @@ class TurntableTransport {
     this.primedRevision = -1;
     this.resumeTime = 0;
     this.managedSeek = false;
+    this.expectingInternalPause = false;
   }
   seek(seconds, resume = this.intent) {
     this.epoch++;
@@ -3692,15 +3707,32 @@ class TurntableTransport {
     // the play promise is pending. A lifted/moving arm can never use this path.
     if (this.pose.lift <= .000001 && !this.motion &&
         (this.state === 'playing' || (this.audioStarting && this.state === 'loweringStylus'))) {
-      this.pose.angle = this.io.groove(this.media.currentTime || 0);
+      const clockTime = (this.media.readyState < 1 && this.resumeTime > 0)
+        ? this.resumeTime
+        : (this.media.currentTime || 0);
+      this.pose.angle = this.io.groove(clockTime);
       this.io.pose?.(this.pose, this);
     }
+  }
+  recoverActivePlayback() {
+    if (this.state !== 'playing' || !this.intent || this.priming || this.pose.lift > .000001 || this.motion) return;
+    this.followContactClock();
+    if (!this.ready || !this.contact) return;
+    if (!this.outputOpen) this.gate(true);
+    if (this.media.paused && !this.media.ended && !this.audioStarting) this.commit();
   }
   enforce() {
     this.followContactClock();
     const permitted = this.intent && this.contact && this.ready &&
       (this.state === 'playing' || this.audioStarting);
-    if (!this.priming && !permitted) { this.gate(false); this.media.pause(); }
+    if (this.priming || permitted) return;
+    const midStreamBuffering = this.state === 'playing' && this.intent &&
+      this.pose.lift <= .000001 && !this.motion && !this.media.error &&
+      this.visualAvailable && this.contextReady && this.primedRevision === this.sourceRevision &&
+      (this.media.readyState < 2 || this.media.seeking);
+    if (midStreamBuffering) return;
+    this.gate(false);
+    this.pauseMediaInternally();
   }
   mediaEvent(type) {
     if (type === 'error' && this.media.error) { this.fail('音频加载失败，请重新导入文件'); return; }
@@ -3714,13 +3746,18 @@ class TurntableTransport {
       this.seek(this.media.currentTime, this.intent);
     }
     if (type === 'seeked') this.managedSeek = false;
-    if (type === 'play' || type === 'playing') this.enforce();
-    if (type === 'pause' && this.media.paused && !this.media.ended && this.state === 'playing' && this.intent && !this.audioStarting) this.pause();
+    if (type === 'play' || type === 'playing') { this.enforce(); this.recoverActivePlayback(); }
+    if (type === 'canplay' || type === 'timeupdate') this.recoverActivePlayback();
+    if (type === 'pause') {
+      if (this.expectingInternalPause) { this.expectingInternalPause = false; return; }
+      if (this.media.paused && !this.media.ended && this.state === 'playing' && this.intent && !this.audioStarting) this.pause();
+    }
   }
   commit() {
     if (this.audioStarting || !this.intent || !this.contact || !this.ready) return;
     const epoch = this.epoch, revision = this.sourceRevision;
     this.audioStarting = true;
+    this.expectingInternalPause = false;
     let promise;
     try { promise = this.media.play(); } catch (error) { promise = Promise.reject(error); }
     Promise.resolve(promise).then(() => {
@@ -3753,6 +3790,10 @@ class TurntableTransport {
     if (this.state === 'playing') {
       this.pose.angle = this.io.groove(this.media.currentTime || 0);
       this.pose.lift = 0;
+      if (this.intent && this.ready && this.contact) {
+        if (!this.outputOpen) this.gate(true);
+        if (this.media.paused && !this.media.ended && !this.audioStarting) this.commit();
+      }
     } else if (this.state === 'preparing') {
       const lifted = this.advance(dt);
       if (this.phase === 'initial') this.setState('spinningUp');
@@ -4495,11 +4536,17 @@ const AutomaticLyrics=(()=>{
       }).join('\n');
     }
     for(const type of ['play','playing','pause','ended','error','seeking','seeked','loadedmetadata','canplay','timeupdate','durationchange','waiting','stalled','ratechange']){
-      audioEl.addEventListener(type,()=>{transport.mediaEvent(type);syncFromMedia();transport.scheduleBackground();});
+      audioEl.addEventListener(type,()=>{
+        if((type==='play'||type==='playing'||type==='timeupdate')&&transport?.intent&&audioCtx&&audioCtx.state!=='running'&&audioCtx.state!=='closed'){
+          audioCtx.resume().catch(()=>{});
+        }
+        syncFromMedia();transport.mediaEvent(type);transport.scheduleBackground();
+      });
     }
     document.addEventListener('visibilitychange',()=>{
       if(document.hidden){transport.scheduleBackground();return;}
-      transport.followContactClock();syncFromMedia();lastFrameTime=performance.now();
+      if(transport?.intent&&audioCtx&&audioCtx.state!=='running'&&audioCtx.state!=='closed')audioCtx.resume().catch(()=>{});
+      transport.followContactClock();syncFromMedia();transport.recoverActivePlayback();lastFrameTime=performance.now();
       vinylAngularVel=transport.motor?TARGET_VINYL_SPEED:0;
     });
     window.addEventListener('pageshow',syncFromMedia);
@@ -4693,6 +4740,6 @@ const AutomaticLyrics=(()=>{
     applyTonearmTransformAndLighting();bindProgressRing();
     requestAnimationFrame(animateLoop);
   </script>
-  <script src="vinyl-bridge.js?v=56102b0d48ae"></script>
+  <script src="vinyl-bridge.js?v=dd253b2504cf"></script>
 </body>
 </html>

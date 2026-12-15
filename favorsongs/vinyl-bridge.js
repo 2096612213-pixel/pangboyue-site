@@ -194,7 +194,8 @@
     }
     if(generation!==paletteGeneration) return;
     activePalette=palette;
-    const layers=document.querySelectorAll('.album-ambient'); const next=1-paletteLayer; const layer=layers[next];
+    const layers=document.querySelectorAll?.('.album-ambient'); if (!layers || layers.length < 2) return;
+    const next=1-paletteLayer; const layer=layers[next];
     const color=(i,a)=>{const c=palette?.[i] || palette?.[0];return c ? `rgba(${c.join(',')},${a})` : 'transparent';};
     layer.style.background=palette ? `radial-gradient(ellipse at 20% 35%,${color(0,.46)},transparent 65%),radial-gradient(ellipse at 82% 70%,${color(1,.34)},transparent 64%),radial-gradient(ellipse at 60% 0%,${color(2,.24)},transparent 72%)` : 'transparent';
     layer.classList.add('visible');layers[paletteLayer].classList.remove('visible');paletteLayer=next;
@@ -287,6 +288,7 @@
 
       let lastTime = audioEl.currentTime, lastAdvance = performance.now();
       let waitingSince = null, tagsStarted = false;
+      let stallRecoveries = 0, lastRecoveryAt = -Infinity;
       let lastCheck = performance.now(), foregroundAt = lastCheck;
       const resetWatchdog = () => {
         lastCheck = foregroundAt = lastAdvance = performance.now();
@@ -299,7 +301,11 @@
       const watchdog = setInterval(() => {
         if (!valid()) return;
         const now = performance.now();
-        if (audioEl.currentTime !== lastTime) {lastTime = audioEl.currentTime; lastAdvance = now;}
+        if (audioEl.currentTime !== lastTime) {
+          lastTime = audioEl.currentTime;
+          lastAdvance = now;
+          stallRecoveries = 0;
+        }
         // Suspended tabs and idle graphics are not audio failures. Only count
         // continuous foreground playback stalls, allowing time to resume.
         const suspended = now - lastCheck > 2500;
@@ -320,7 +326,29 @@
           }
         } else {
           waitingSince ??= now;
-          if (now - waitingSince >= 30000) fail('音频连接超时，请点击重试');
+          const stalledMs = now - waitingSince;
+          if (stalledMs >= 1500) ensureMediaConnection().catch(() => {});
+          if (transport.state === 'playing' && stalledMs >= 5500 && stallRecoveries < 2 && now - lastRecoveryAt >= 8000) {
+            stallRecoveries++;
+            lastRecoveryAt = now;
+            const stuckAt = Math.max(0, Number.isFinite(audioEl.currentTime) && audioEl.currentTime > 0 ? audioEl.currentTime : (transport.resumeTime || 0));
+            pendingPosition = stuckAt;
+            transport.managedSeek = true;
+            transport.resumeTime = stuckAt;
+            const retryUrl = new URL(url.href);
+            retryUrl.searchParams.set('retry', String(stallRecoveries));
+            transport.pauseMediaInternally?.();
+            audioEl.preload = 'auto';
+            audioEl.src = retryUrl.href;
+            audioEl.load();
+            audioEl.addEventListener('canplay', () => {
+              if (valid() && transport.intent && audioEl.paused) {
+                if (typeof transport.recoverActivePlayback === 'function') transport.recoverActivePlayback();
+                else { try { Promise.resolve(audioEl.play?.()).catch(() => {}); } catch {} }
+              }
+            }, {once: true, signal});
+          }
+          if (stalledMs >= 30000) fail('音频连接超时，请点击重试');
         }
       }, 500);
       document.addEventListener('visibilitychange', resetWatchdog);

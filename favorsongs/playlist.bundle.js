@@ -1328,7 +1328,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false} = {
   render();
   try {
     if (desktopPlayer) { desktopPlayer.select(playbackSong(song), {autoplay: !restore}); return; }
-    desktopModule ||= import('./vinyl-desktop.js?v=224451171454');
+    desktopModule ||= import('./vinyl-desktop.js?v=dc12775eedd8');
     let loadTimer;
     const {createVinylPlayer} = await Promise.race([desktopModule, new Promise((_, reject) => {
       loadTimer = setTimeout(() => reject(Error('播放器加载超时，请重试')), 30000);
@@ -1348,6 +1348,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false} = {
   }
 }
 flowLayout.addEventListener('change', () => {
+  stopMobileWatchdog();
   saveMobilePosition(true);
   if (mobileSong && 'mediaSession' in navigator) {
     try { navigator.mediaSession.playbackState = 'none'; } catch {}
@@ -1454,23 +1455,75 @@ function bindMobileMediaSession() {
     } catch {}
   }
 }
+let mobileWatchdogTimer = 0;
+let mobileLastTime = 0;
+let mobileLastAdvance = 0;
+let mobileLastTick = 0;
+let mobileStallRetries = 0;
+let mobileLastRetryAt = -Infinity;
+
+function stopMobileWatchdog() {
+  if (mobileWatchdogTimer) { clearInterval(mobileWatchdogTimer); mobileWatchdogTimer = 0; }
+}
+function startMobileWatchdog() {
+  if (mobileWatchdogTimer) return;
+  mobileLastTime = media.currentTime || 0;
+  mobileLastAdvance = mobileLastTick = performance.now();
+  mobileWatchdogTimer = setInterval(() => {
+    if (!flowLayout.matches || !mobileSong || media.paused || media.ended) {
+      stopMobileWatchdog();
+      return;
+    }
+    const now = performance.now();
+    const suspended = now - mobileLastTick > 3000;
+    mobileLastTick = now;
+    if (document.hidden || suspended) {
+      mobileLastAdvance = now;
+      mobileLastTime = media.currentTime || 0;
+      return;
+    }
+    if (media.currentTime !== mobileLastTime) {
+      mobileLastTime = media.currentTime;
+      mobileLastAdvance = now;
+      mobileStallRetries = 0;
+      return;
+    }
+    const stalledMs = now - mobileLastAdvance;
+    if (stalledMs >= 1500 && volumeContext && volumeContext.state !== 'running' && volumeContext.state !== 'closed') {
+      volumeContext.resume().catch(() => {});
+    }
+    if (stalledMs >= 5500 && mobileStallRetries < 2 && now - mobileLastRetryAt >= 8000) {
+      mobileStallRetries++;
+      mobileLastRetryAt = now;
+      mobileLastAdvance = now;
+      const stuckAt = Math.max(0, pendingSeek || media.currentTime || 0);
+      loadMobileSource(stuckAt, true, mobileStallRetries);
+    } else if (stalledMs >= 20000) {
+      retryButton.hidden = false;
+    }
+  }, 1000);
+}
+
 function playMobile() {
   const request = ++mobileRequest;
-  if (volumeContext && volumeContext.state !== 'running') volumeContext.resume().catch(() => {});
+  if (volumeContext && volumeContext.state !== 'running' && volumeContext.state !== 'closed') volumeContext.resume().catch(() => {});
   const playing = media.play();
   bindMobileMediaSession();
+  startMobileWatchdog();
   Promise.resolve(playing).then(() => {
     if (request === mobileRequest) bindMobileMediaSession();
   }).catch(error => {
     if (request === mobileRequest && error.name !== 'AbortError') retryButton.hidden = false;
   });
 }
-function loadMobileSource(position, autoplay) {
+function loadMobileSource(position, autoplay, retry = 0) {
   ++mobileRequest;
+  if (!retry) mobileStallRetries = 0;
   pendingSeek = position;
   retryButton.hidden = true;
   media.preload = autoplay ? 'auto' : 'none';
-  media.src = audioPath(mobileSong);
+  const base = audioPath(mobileSong);
+  media.src = retry ? `${base}${base.includes('?') ? '&' : '?'}retry=${retry}` : base;
   if (autoplay) playMobile();
 }
 function updateMobilePositionState() {
@@ -1556,20 +1609,30 @@ media.addEventListener('ratechange', updateMobilePositionState);
 media.addEventListener('timeupdate', () => { saveMobilePosition(false); updateMobilePositionState(); });
 media.addEventListener('seeked', () => { saveMobilePosition(true); updateMobilePositionState(); });
 media.addEventListener('pause', () => {
+  stopMobileWatchdog();
   saveMobilePosition(true); syncMobileRow(); updateMobilePositionState();
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'paused'; } catch {}
 });
 media.addEventListener('play', () => {
-  if (volumeContext && volumeContext.state !== 'running') volumeContext.resume().catch(() => {});
+  if (volumeContext && volumeContext.state !== 'running' && volumeContext.state !== 'closed') volumeContext.resume().catch(() => {});
+  startMobileWatchdog();
   syncMobileRow();
   bindMobileMediaSession();
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'playing'; } catch {}
 });
 media.addEventListener('playing', () => {
-  retryButton.hidden = true; syncMobileRow();
+  retryButton.hidden = true;
+  mobileLastAdvance = performance.now();
+  startMobileWatchdog();
+  syncMobileRow();
   bindMobileMediaSession();
   updateMobilePositionState();
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'playing'; } catch {}
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && mobileSong && !media.paused && volumeContext && volumeContext.state !== 'running' && volumeContext.state !== 'closed') {
+    volumeContext.resume().catch(() => {});
+  }
 });
 media.addEventListener('ended', () => {
   if (!mobileSong || !media.ended) return;
@@ -1608,6 +1671,14 @@ function applyMobileVolume() {
     if (connectingVolume) return;
     const Context = window.AudioContext || window.webkitAudioContext;
     volumeContext ||= new Context();
+    if (!volumeContext.__autoResumeBound) {
+      volumeContext.__autoResumeBound = true;
+      volumeContext.addEventListener?.('statechange', () => {
+        if (mobileSong && !media.paused && volumeContext.state !== 'running' && volumeContext.state !== 'closed') {
+          volumeContext.resume().catch(() => {});
+        }
+      });
+    }
     // Keep the native output connected until WebKit grants the audio session.
     connectingVolume = volumeContext.resume().then(() => {
       const output = volumeContext.createGain();
