@@ -874,4 +874,6 @@ export const songs = [
   {"title":"我们的爱（现场版） — 黄霄云","file":"2026-12-15-wo-men-de-ai-live-huang-xiao-yun.m4a","addedAt":"2026-12-15"},
   {"title":"11（现场版） — 黄霄云","file":"2026-12-15-11-live-huang-xiao-yun.m4a","addedAt":"2026-12-15"},
   {"title":"18（现场版） — 邓紫棋","file":"2026-12-15-18-live-deng-zi-qi.m4a","addedAt":"2026-12-15"},
+  {"title":"童话（现场版） — 黄霄云","file":"2026-12-15-tong-hua-live-huang-xiao-yun.m4a","addedAt":"2026-12-15"},
+  {"title":"星月神话 — 金莎","file":"2026-12-15-xing-yue-shen-hua-jin-sha.m4a","addedAt":"2026-12-15"},
 ];
