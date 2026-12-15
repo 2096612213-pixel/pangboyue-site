@@ -871,4 +871,7 @@ export const songs = [
   {"title":"棉花糖 — 至上励合","file":"2026-12-15-mian-hua-tang.m4a","addedAt":"2026-12-15"},
   {"title":"恋人未满 — S.H.E","file":"2026-12-15-lian-ren-wei-man.m4a","addedAt":"2026-12-15"},
   {"title":"无悔这一生 — Beyond","file":"2026-12-15-wu-hui-zhe-yi-sheng.m4a","addedAt":"2026-12-15"},
+  {"title":"我们的爱（现场版） — 黄霄云","file":"2026-12-15-wo-men-de-ai-live-huang-xiao-yun.m4a","addedAt":"2026-12-15"},
+  {"title":"11（现场版） — 黄霄云","file":"2026-12-15-11-live-huang-xiao-yun.m4a","addedAt":"2026-12-15"},
+  {"title":"18（现场版） — 邓紫棋","file":"2026-12-15-18-live-deng-zi-qi.m4a","addedAt":"2026-12-15"},
 ];
