@@ -877,4 +877,5 @@ export const songs = [
   {"title":"童话（现场版） — 黄霄云","file":"2026-12-15-tong-hua-live-huang-xiao-yun.m4a","addedAt":"2026-12-15"},
   {"title":"星月神话 — 金莎","file":"2026-12-15-xing-yue-shen-hua-jin-sha.m4a","addedAt":"2026-12-15"},
   {"title":"温柔 — 梁静茹","file":"2026-12-15-wen-rou-liang-jing-ru.m4a","addedAt":"2026-12-15"},
+  {"title":"红色沙漠主题曲（Charting the Unknown） — Crimson Desert","file":"2026-12-23-crimson-desert-theme.m4a","addedAt":"2026-12-23"},
 ];
