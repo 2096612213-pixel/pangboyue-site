@@ -47,6 +47,17 @@
 
 晚上想去万象城 那里面有猫咖 宠物咖 鸟咖 还有好多面包店 礼品店 拿上他的相机 我有感觉 能出好多片
 
+## 2026-12-25
+
+<video controls playsinline preload="none" width="448" height="960" poster="/thoughts/2026-W52/media/2026-12-25-video-01-poster.jpg" aria-label="12月25日分享视频：紫薇说心理与刘强直播连麦">
+  <source src="/thoughts/2026-W52/media/2026-12-25-video-01.mp4?v=a2c7687d3547" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W52/media/2026-12-25-video-01.mp4?v=a2c7687d3547">打开视频</a>观看。
+</video>
+
+好想在校园里大声的叫同龄女生妈妈 好想大声的喊出来
+
+今天跟成大师出来图书馆学习 中午去那个五食堂吃自选菜 这个感觉确实做得还挺不错的 五食堂味道还是可以的
+
 
 
 
