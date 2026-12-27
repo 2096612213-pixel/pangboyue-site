@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="/favicon.ico">
+  <title>Video</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #050506;
+      color: #f5f5f7;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .stage {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding:
+        max(16px, env(safe-area-inset-top))
+        max(16px, env(safe-area-inset-right))
+        max(16px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+    }
+    .frame {
+      position: relative;
+      width: min(100%, 460px, calc((100vh - 32px) * 720 / 1280));
+      width: min(100%, 460px, calc((100dvh - 32px) * 720 / 1280));
+      aspect-ratio: 720 / 1280;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #000;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+    }
+    video {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+    .cover-play {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      background: rgba(0, 0, 0, 0.18);
+      color: #fff;
+      cursor: pointer;
+      font: inherit;
+      transition: background-color 0.18s ease;
+    }
+    .cover-play:hover { background: rgba(0, 0, 0, 0.28); }
+    .cover-play:focus-visible { outline: 2px solid #b9d7ff; outline-offset: -4px; }
+    .cover-play[hidden] { display: none; }
+    .play-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      background: rgba(14, 14, 16, 0.82);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      font-size: 16px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    @media (max-width: 520px) {
+      .stage {
+        padding:
+          env(safe-area-inset-top)
+          env(safe-area-inset-right)
+          env(safe-area-inset-bottom)
+          env(safe-area-inset-left);
+      }
+      .frame {
+        width: min(100vw, calc(100dvh * 720 / 1280));
+        border-radius: 0;
+        border: 0;
+        box-shadow: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage">
+    <div class="frame">
+      <video
+        id="player"
+        controls
+        playsinline
+        webkit-playsinline
+        x5-playsinline
+        preload="metadata"
+        width="720"
+        height="1280"
+        poster="/showvideo/1/poster.jpg?v=9a7f40933e60"
+        src="/showvideo/1/video.mp4?v=5e310eadcb56#t=0.001"
+      >
+        你的浏览器不支持视频播放，可<a href="/showvideo/1/video.mp4?v=5e310eadcb56">直接打开视频</a>观看。
+      </video>
+      <button class="cover-play" id="cover-play" type="button" aria-label="播放视频">
+        <span class="play-pill" id="play-label">▶ 点击播放</span>
+      </button>
+    </div>
+  </main>
+  <script>
+    (() => {
+      const video = document.getElementById('player');
+      const cover = document.getElementById('cover-play');
+      const label = document.getElementById('play-label');
+      const hideCover = () => { cover.hidden = true; };
+
+      cover.addEventListener('click', () => {
+        label.textContent = '加载中…';
+        const p = video.play();
+        if (p && typeof p.then === 'function') {
+          p.then(hideCover).catch(() => {
+            cover.hidden = false;
+            label.textContent = '▶ 点击播放';
+          });
+        } else {
+          hideCover();
+        }
+      });
+
+      video.addEventListener('play', hideCover);
+      video.addEventListener('playing', hideCover);
+      video.addEventListener('ended', () => {
+        label.textContent = '↻ 重新播放';
+        cover.hidden = false;
+      });
+
+      document.addEventListener('keydown', event => {
+        if (event.code !== 'Space' || event.target === video) return;
+        event.preventDefault();
+        if (video.paused) cover.click();
+        else video.pause();
+      });
+    })();
+  </script>
+</body>
+</html>

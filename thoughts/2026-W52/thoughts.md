@@ -566,5 +566,9 @@ I'll use English writing later dailys
 OMG, this is the first time she and I have talked about something other than fixing cars! I even woke up at 6 a.m. and didn't see a reply from her. I thought she wasn't going to reply at all.
 
 
+如果有一天 我们再见面 时间会不会 倒退一点 也许我们都忽略 互相伤害 之外的感觉
+
+
+
 
 
