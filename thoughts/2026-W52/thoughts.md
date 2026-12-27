@@ -559,6 +559,12 @@
 
 
 
+## 2026-12-27
+
+I'll use English writing later dailys
+
+OMG, this is the first time she and I have talked about something other than fixing cars! I even woke up at 6 a.m. and didn't see a reply from her. I thought she wasn't going to reply at all.
+
 
 
 
