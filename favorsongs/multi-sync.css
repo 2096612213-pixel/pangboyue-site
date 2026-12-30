@@ -266,10 +266,63 @@
 .multi-sync-unlock[hidden] {
   display: none;
 }
+.multi-sync-debug {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.multi-sync-debug summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: #b4ada1;
+  cursor: pointer;
+  user-select: none;
+}
+.multi-sync-debug .debug-ver {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  color: #d6b988;
+}
+.multi-sync-diag-grid {
+  margin: 6px 0 7px;
+  padding: 7px 8px;
+  max-height: 152px;
+  overflow: auto;
+  border-radius: 8px;
+  background: rgba(8, 8, 10, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #d4d4d8;
+  font: 10.5px/1.45 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.multi-sync-debug-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.multi-sync-debug-actions button {
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e4e0d8;
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.multi-sync-debug-actions button:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
 @media (max-width: 1000px) {
   .multi-sync-popover {
     left: 50%;
     bottom: calc(146px + env(safe-area-inset-bottom));
     transform: translateX(-50%);
+    max-height: calc(100dvh - 170px);
+    overflow-y: auto;
   }
 }

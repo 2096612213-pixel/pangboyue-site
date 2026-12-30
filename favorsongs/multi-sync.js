@@ -3,6 +3,7 @@
 // 2. 元数据就绪实时重算目标点：消除 5G 加载原音质音频首包耗时（0.5~2s）造成的起步落后；
 // 3. 单步迟滞锁相环（Hysteresis PLL）：严禁高频反复改写 iOS AVPlayer 的 playbackRate 或周期心跳强行 seek，一次平滑贴合进 20ms 后完全放手原生硬件解码。
 
+const SYNC_CODE_VERSION = 'diag-20261230-1';
 const SYNC_ROOM_KEY = 'favorite-playlist-sync-room-v1';
 const DEFAULT_ROOM = '1337';
 const ROOM_RE = /^[A-Z0-9]{3,12}$/;
@@ -269,6 +270,20 @@ export function createMultiDeviceSync(adapter) {
   let lastBroadcastPlaying = null;
   let latestDriftMs = 0;
   let broadcastChannel = null;
+  let lastSampleLogAt = 0;
+  let activeBrokerUrl = '';
+  const eventLog = [];
+
+  function pushLog(event, detail = {}) {
+    eventLog.push({
+      t: new Date().toISOString(),
+      wall: Date.now(),
+      perf: Math.round(performance.now()),
+      event,
+      ...detail,
+    });
+    if (eventLog.length > 400) eventLog.shift();
+  }
 
   const stateTopic = () => `pby-favorsongs-v1/${room}/state`;
   const ctlTopic = () => `pby-favorsongs-v1/${room}/ctl`;
@@ -342,6 +357,87 @@ export function createMultiDeviceSync(adapter) {
     return maxFollowerDrift !== null ? maxFollowerDrift : latestDriftMs;
   }
 
+  function getClockDiag() {
+    const senderPeer = roomState?.senderId && roomState.senderId !== clientId ? peers.get(roomState.senderId) : null;
+    if (roomState?.senderId === clientId) {
+      return {
+        source: 'self-master',
+        offsetMs: 0,
+        rttMs: senderPeer?.ntp.bestRtt ?? (serverClock.bestRtt < Infinity ? serverClock.bestRtt : null),
+        peerBestRttMs: null,
+        serverBestRttMs: serverClock.bestRtt < Infinity ? Math.round(serverClock.bestRtt) : null,
+        serverOffsetMs: serverClock.count > 0 ? Math.round(serverClock.offset) : null,
+      };
+    }
+    if (senderPeer && senderPeer.ntp.count > 0 && Number.isFinite(roomState?.senderAnchorMs)) {
+      return {
+        source: 'peer-ws-ntp',
+        offsetMs: Math.round(senderPeer.ntp.offset),
+        rttMs: Math.round(senderPeer.ntp.bestRtt),
+        peerBestRttMs: Math.round(senderPeer.ntp.bestRtt),
+        serverBestRttMs: serverClock.bestRtt < Infinity ? Math.round(serverClock.bestRtt) : null,
+        serverOffsetMs: serverClock.count > 0 ? Math.round(serverClock.offset) : null,
+      };
+    }
+    return {
+      source: serverClock.count > 0 ? 'server-http-ntp' : 'uncalibrated',
+      offsetMs: serverClock.count > 0 ? Math.round(serverClock.offset) : 0,
+      rttMs: serverClock.bestRtt < Infinity ? Math.round(serverClock.bestRtt) : null,
+      peerBestRttMs: senderPeer?.ntp.bestRtt < Infinity ? Math.round(senderPeer.ntp.bestRtt) : null,
+      serverBestRttMs: serverClock.bestRtt < Infinity ? Math.round(serverClock.bestRtt) : null,
+      serverOffsetMs: serverClock.count > 0 ? Math.round(serverClock.offset) : null,
+    };
+  }
+
+  function getDiagnostics() {
+    const snap = adapter.getSnapshot();
+    const clk = getClockDiag();
+    const targetPos = roomState ? computeTargetPos(roomState, snap.duration) : null;
+    const actualPos = Number.isFinite(snap.currentTime) ? snap.currentTime : 0;
+    const anchorAgeSec = roomState
+      ? Number(elapsedSinceState(roomState).toFixed(2))
+      : null;
+    return {
+      codeVersion: SYNC_CODE_VERSION,
+      clientId,
+      room,
+      active,
+      wsConnected,
+      devices: onlineDeviceCount(),
+      clockSource: clk.source,
+      clockOffsetMs: clk.offsetMs,
+      rttMs: clk.rttMs,
+      peerBestRttMs: clk.peerBestRttMs,
+      serverBestRttMs: clk.serverBestRttMs,
+      serverOffsetMs: clk.serverOffsetMs,
+      anchor: roomState ? {
+        seq: roomState.seq,
+        action: roomState.action || '',
+        senderId: roomState.senderId,
+        isSelf: roomState.senderId === clientId,
+        file: roomState.file,
+        playing: roomState.playing,
+        anchorPos: Number((roomState.anchorPos || 0).toFixed(3)),
+        anchorTimeMs: roomState.anchorTimeMs,
+        senderAnchorMs: roomState.senderAnchorMs ?? null,
+        anchorAgeSec,
+      } : null,
+      targetPos: targetPos !== null ? Number(targetPos.toFixed(3)) : null,
+      actualPos: Number(actualPos.toFixed(3)),
+      driftMs: targetPos !== null ? Math.round((targetPos - actualPos) * 1000) : 0,
+      reportedDriftMs: displayedDriftMs(),
+      playbackRate: Number((snap.playbackRate ?? appliedRate ?? 1).toFixed(3)),
+      appliedRate,
+      readyState: snap.readyState ?? -1,
+      networkState: snap.networkState ?? -1,
+      bufferedAheadSec: snap.bufferedAheadSec ?? 0,
+      waitingCount: snap.waitingCount ?? 0,
+      stalledCount: snap.stalledCount ?? 0,
+      seekingCount: snap.seekingCount ?? 0,
+      logEntries: eventLog.length,
+    };
+  }
+
   function emitUI() {
     adapter.onStatusChange?.({
       active,
@@ -352,12 +448,14 @@ export function createMultiDeviceSync(adapter) {
       gliding: appliedRate !== 1,
       needsAudioUnlock,
       roomState,
+      diagnostics: getDiagnostics(),
     });
   }
 
   function setRateOnce(nextRate) {
     const clean = Number.isFinite(nextRate) ? Number(nextRate.toFixed(3)) : 1;
     if (Math.abs(appliedRate - clean) < 0.001) return;
+    pushLog('pll_rate', { from: appliedRate, to: clean, driftMs: latestDriftMs });
     appliedRate = clean;
     lastRateChangeAt = performance.now();
     adapter.setPlaybackRate(clean);
@@ -433,6 +531,24 @@ export function createMultiDeviceSync(adapter) {
         }
       }).catch(() => {});
     }
+    if (now - lastSampleLogAt >= 1000) {
+      lastSampleLogAt = now;
+      const d = getDiagnostics();
+      pushLog('tick', {
+        clk: `${d.clockSource}:${d.clockOffsetMs}ms`,
+        rtt: d.rttMs,
+        seq: d.anchor?.seq ?? null,
+        tgt: d.targetPos,
+        act: d.actualPos,
+        drift: d.driftMs,
+        rate: d.playbackRate,
+        rs: d.readyState,
+        buf: d.bufferedAheadSec,
+        w: d.waitingCount,
+        s: d.stalledCount,
+        k: d.seekingCount,
+      });
+    }
     emitUI();
   }
 
@@ -441,6 +557,7 @@ export function createMultiDeviceSync(adapter) {
     getTopics: () => [stateTopic(), ctlTopic()],
     onStatus(isUp) {
       wsConnected = isUp;
+      pushLog('ws_status', { connected: isUp, room });
       if (isUp && active) {
         mesh.publish(ctlTopic(), { type: 'hello', from: clientId, t0: Date.now() }, false);
         triggerPeerPingBurst();
@@ -461,7 +578,10 @@ export function createMultiDeviceSync(adapter) {
           if (p.ntp.count < 3) triggerPeerPingBurst();
         }
         if (isNewerState(msg, roomState)) {
+          pushLog('rx_state', { src: 'mqtt', retained, accepted: true, seq: msg.seq, action: msg.action, senderId: msg.senderId, file: msg.file, playing: msg.playing, anchorPos: Number((msg.anchorPos || 0).toFixed(3)), hasSenderAnchor: Number.isFinite(msg.senderAnchorMs) });
           applyRoomStateImmediate(msg, { forceSeek: msg.action !== 'heartbeat' });
+        } else {
+          pushLog('rx_state', { src: 'mqtt', retained, accepted: false, seq: msg.seq, curSeq: roomState?.seq ?? null, senderId: msg.senderId });
         }
         return;
       }
@@ -485,6 +605,7 @@ export function createMultiDeviceSync(adapter) {
           const t1 = Date.now();
           const rtt = Math.max(0, t1 - msg.t0);
           peer.ntp.add(rtt, msg.tPeer - (msg.t0 + t1) / 2);
+          pushLog('peer_pong', { from: msg.from, rtt, offset: Math.round(peer.ntp.offset), bestRtt: Math.round(peer.ntp.bestRtt) });
           emitUI();
         } else if (msg.type === 'bye') {
           peers.delete(msg.from);
@@ -527,8 +648,10 @@ export function createMultiDeviceSync(adapter) {
       if (Number.isFinite(data?.serverNow)) {
         serverClock.add(rtt, data.serverNow - (t0 + t1) / 2);
       }
+      pushLog('api_sync', { method: postState || leave ? 'POST' : 'GET', rtt, serverOffset: Math.round(serverClock.offset), bestRtt: Math.round(serverClock.bestRtt), peerCount: data?.peerCount ?? null, stateSeq: data?.state?.seq ?? null });
       if (Number.isFinite(data?.peerCount)) apiPeerCount = data.peerCount;
       if (active && !leave && data?.state && isNewerState(data.state, roomState)) {
+        pushLog('rx_state', { src: 'api', accepted: true, seq: data.state.seq, action: data.state.action, senderId: data.state.senderId, file: data.state.file, playing: data.state.playing, anchorPos: Number((data.state.anchorPos || 0).toFixed(3)) });
         applyRoomStateImmediate(data.state, { forceSeek: data.state.action !== 'heartbeat' });
       }
       emitUI();
@@ -574,7 +697,8 @@ export function createMultiDeviceSync(adapter) {
     latestDriftMs = 0;
     setRateOnce(1);
 
-    mesh.publish(stateTopic(), nextState, true);
+    const wsPub = mesh.publish(stateTopic(), nextState, true);
+    pushLog('tx_state', { action, seq: nextState.seq, file: nextState.file, playing: nextState.playing, anchorPos: Number(nextState.anchorPos.toFixed(3)), wsPublished: wsPub });
     try { broadcastChannel?.postMessage({ type: 'state', state: nextState }); } catch {}
     // WebSocket 已连上时仅在显式操作（非心跳）时异步备份一次 /api/sync，避免高频跨境 HTTP 请求抢占 5G 音频带宽
     if (!wsConnected || action !== 'heartbeat') {
@@ -657,6 +781,7 @@ export function createMultiDeviceSync(adapter) {
         lastHardSeekAt = now;
         setRateOnce(1);
         suppressLocalEcho(1100, 300);
+        pushLog('pll_hard_seek', { driftMs: latestDriftMs, targetPos: Number(targetPos.toFixed(3)), actualPos: Number((snap.currentTime || 0).toFixed(3)) });
         // 预留 70ms 解码缓冲提前量，跳跃完成后一步到位
         adapter.seek(targetPos + 0.07, true, absDrift <= 6.0);
       }
@@ -682,6 +807,24 @@ export function createMultiDeviceSync(adapter) {
         const desiredRate = drift > 0 ? 1 + desiredStep : 1 - desiredStep;
         if (Math.abs(desiredRate - appliedRate) > 0.01) setRateOnce(desiredRate);
       }
+    }
+    if (now - lastSampleLogAt >= 1000) {
+      lastSampleLogAt = now;
+      const d = getDiagnostics();
+      pushLog('tick', {
+        clk: `${d.clockSource}:${d.clockOffsetMs}ms`,
+        rtt: d.rttMs,
+        seq: d.anchor?.seq ?? null,
+        tgt: d.targetPos,
+        act: d.actualPos,
+        drift: d.driftMs,
+        rate: d.playbackRate,
+        rs: d.readyState,
+        buf: d.bufferedAheadSec,
+        w: d.waitingCount,
+        s: d.stalledCount,
+        k: d.seekingCount,
+      });
     }
     emitUI();
   }
@@ -760,6 +903,24 @@ export function createMultiDeviceSync(adapter) {
   return {
     isActive: () => active,
     getRoom: () => room,
+    getCodeVersion: () => SYNC_CODE_VERSION,
+    getDiagnostics,
+    recordMediaEvent(type, detail = {}) {
+      if (!active) return;
+      pushLog('media_' + type, detail);
+      emitUI();
+    },
+    exportLogText(extraMeta = {}) {
+      return JSON.stringify({
+        exportedAt: new Date().toISOString(),
+        codeVersion: SYNC_CODE_VERSION,
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+        url: typeof location !== 'undefined' ? location.href : '',
+        ...extraMeta,
+        current: getDiagnostics(),
+        events: eventLog,
+      }, null, 2);
+    },
     // 供手机/电脑在音频流首包下载完成（loadedmetadata / canplay）那一刻实时获取最新目标秒数，抵消 5G 首包加载耗时
     getLivePosition(file, duration = 0) {
       if (!active || !roomState || roomState.file !== file) return null;

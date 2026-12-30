@@ -1,7 +1,7 @@
 // Loaded on desktop selection or restoration, with audio deferred until play.
 // The iframe isolates the
 // reference player's renderer and wheel gestures from the playlist controls.
-export function createVinylPlayer({onState, onNavigate, onPreferences, onMultiSync, onSeeked}) {
+export function createVinylPlayer({onState, onNavigate, onPreferences, onMultiSync, onSeeked, onMediaDiag}) {
   let frame, pending, selected, playerAPI, state = 'idle', disposed = false, latestSyncInfo = null;
   const stage = document.querySelector('#vinyl-stage');
   function ready() {
@@ -30,12 +30,15 @@ export function createVinylPlayer({onState, onNavigate, onPreferences, onMultiSy
         win.addEventListener('playlistseeked', event => {
           if (!disposed && event.detail?.file === selected?.file) onSeeked?.(event.detail);
         });
+        win.addEventListener('playlistmediadiag', event => {
+          if (!disposed) onMediaDiag?.(event.detail);
+        });
         stage.classList.remove('is-loading'); stage.classList.add('is-ready');
         playerAPI = win.vinylPlayer;
         if (latestSyncInfo) playerAPI.setMultiSync?.(latestSyncInfo);
         resolve(playerAPI);
       }, {once:true});
-      frame.src = new URL('./vinyl-player.html?v=2eb6f62e32b2', import.meta.url).href;
+      frame.src = new URL('./vinyl-player.html?v=05ded6a9d2af', import.meta.url).href;
       stage.append(frame);
     });
     return pending;

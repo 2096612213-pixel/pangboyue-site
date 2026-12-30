@@ -144,6 +144,31 @@
     } catch {}
   }
 
+  const mediaDiagCounts = { waiting: 0, stalled: 0, seeking: 0 };
+  for (const evType of ['waiting', 'stalled', 'seeking']) {
+    audioEl.addEventListener(evType, () => {
+      if (selected && !transport.priming) {
+        mediaDiagCounts[evType]++;
+        window.dispatchEvent(new CustomEvent('playlistmediadiag', {
+          detail: { type: evType, currentTime: audioEl.currentTime || 0, readyState: audioEl.readyState || 0 }
+        }));
+      }
+    });
+  }
+
+  function getBufferedAhead(el, pos) {
+    try {
+      const b = el.buffered;
+      if (!b || !b.length) return 0;
+      for (let i = 0; i < b.length; i++) {
+        if (pos >= b.start(i) - 0.5 && pos <= b.end(i) + 0.5) {
+          return Math.max(0, b.end(i) - pos);
+        }
+      }
+      return Math.max(0, b.end(b.length - 1) - pos);
+    } catch { return 0; }
+  }
+
   function getSnapshot() {
     const dur = (Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : (typeof duration === 'number' && duration > 0 ? duration : 0));
     const playing = Boolean(selected && (loading
@@ -151,15 +176,23 @@
       : (transport.intent || !audioEl.paused || ['playing','preparing','spinningUp','movingArm','loweringStylus'].includes(transport.state))));
     const audible = Boolean(selected && !loading && transport.state === 'playing' && !audioEl.paused && !transport.busy);
     const pos = !selected ? 0 : audioEl.ended ? 0 : (transport.busy && Number.isFinite(transport.resumeTime) ? transport.resumeTime : (audioEl.currentTime || 0));
+    const cleanPos = Number.isFinite(pos) ? pos : 0;
     return {
       file: selected?.file || null,
       playing,
       audible,
       busy: Boolean(transport.busy),
       loading,
-      currentTime: Number.isFinite(pos) ? pos : 0,
+      currentTime: cleanPos,
       duration: Number.isFinite(dur) ? dur : 0,
       repeatOne: audioEl.dataset?.repeatOne === 'true',
+      readyState: Number.isFinite(audioEl.readyState) ? audioEl.readyState : 0,
+      networkState: Number.isFinite(audioEl.networkState) ? audioEl.networkState : 0,
+      playbackRate: Number.isFinite(audioEl.playbackRate) ? audioEl.playbackRate : 1,
+      bufferedAheadSec: Number(getBufferedAhead(audioEl, cleanPos).toFixed(2)),
+      waitingCount: mediaDiagCounts.waiting,
+      stalledCount: mediaDiagCounts.stalled,
+      seekingCount: mediaDiagCounts.seeking,
     };
   }
 

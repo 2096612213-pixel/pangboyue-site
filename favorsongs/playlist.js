@@ -262,7 +262,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false, fro
   if (!restore && !fromSync) multiSync?.notifyLocalAction('track-manual');
   try {
     if (desktopPlayer) { desktopPlayer.select(playbackSong(song), {autoplay: !restore}); return; }
-    desktopModule ||= import('./vinyl-desktop.js?v=e2a0fbaea3e9');
+    desktopModule ||= import('./vinyl-desktop.js?v=6e8b469b08b3');
     let loadTimer;
     const {createVinylPlayer} = await Promise.race([desktopModule, new Promise((_, reject) => {
       loadTimer = setTimeout(() => reject(Error('播放器加载超时，请重试')), 30000);
@@ -273,6 +273,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false, fro
       onPreferences: rememberDesktopPreferences,
       onMultiSync: () => handleSyncBarButtonClick(),
       onSeeked: () => multiSync?.notifyLocalAction('seek'),
+      onMediaDiag: detail => multiSync?.recordMediaEvent?.(detail.type, detail),
       onNavigate: direction => {
         if (direction === 'shuffle') toggleShuffle();
         else if (direction === 'ended') navigateTrack(1, true);
@@ -1291,6 +1292,29 @@ function unlockActiveDeviceAudio() {
   }
 }
 
+const mobileDiagCounts = { waiting: 0, stalled: 0, seeking: 0 };
+function getMobileBufferedAhead(pos) {
+  try {
+    const b = media.buffered;
+    if (!b || !b.length) return 0;
+    for (let i = 0; i < b.length; i++) {
+      if (pos >= b.start(i) - 0.5 && pos <= b.end(i) + 0.5) return Math.max(0, b.end(i) - pos);
+    }
+    return Math.max(0, b.end(b.length - 1) - pos);
+  } catch { return 0; }
+}
+for (const evType of ['waiting', 'stalled', 'seeking']) {
+  media.addEventListener(evType, () => {
+    if (!mobileSong || media.dataset.syncWarm === 'true') return;
+    mobileDiagCounts[evType]++;
+    multiSync?.recordMediaEvent?.(evType, {
+      currentTime: Number((media.currentTime || 0).toFixed(3)),
+      readyState: media.readyState || 0,
+      bufferedAheadSec: Number(getMobileBufferedAhead(media.currentTime || 0).toFixed(2)),
+    });
+  });
+}
+
 const syncPopover = document.querySelector('#multi-sync-popover');
 const syncStatusEl = document.querySelector('#multi-sync-status');
 const syncUnlockBtn = document.querySelector('#multi-sync-unlock');
@@ -1299,6 +1323,10 @@ const syncCopyBtn = document.querySelector('#multi-sync-copy');
 const syncPushBtn = document.querySelector('#multi-sync-push');
 const syncToggleBtn = document.querySelector('#multi-sync-toggle');
 const syncCloseBtn = document.querySelector('#multi-sync-close');
+const syncDiagEl = document.querySelector('#multi-sync-diag');
+const syncVerEl = document.querySelector('#multi-sync-ver');
+const syncCopyLogBtn = document.querySelector('#multi-sync-copy-log');
+const syncDlLogBtn = document.querySelector('#multi-sync-dl-log');
 
 multiSync = createMultiDeviceSync({
   hasSong: file => additionOrder.has(file),
@@ -1309,6 +1337,7 @@ multiSync = createMultiDeviceSync({
       const playing = Boolean(mobileSong && !media.paused && !media.ended && media.dataset.syncWarm !== 'true');
       const audible = Boolean(playing && !media.seeking && media.readyState >= 2);
       const pos = !mobileSong ? 0 : pendingSeek > 0 ? pendingSeek : media.ended ? 0 : (media.currentTime || 0);
+      const cleanPos = Number.isFinite(pos) ? pos : 0;
       const dur = Number.isFinite(media.duration) && media.duration > 0 ? media.duration : 0;
       return {
         file: mobileSong?.file || null,
@@ -1316,9 +1345,16 @@ multiSync = createMultiDeviceSync({
         audible,
         busy: Boolean(media.seeking || pendingSeek > 0),
         loading: Boolean(playing && media.readyState < 2),
-        currentTime: Number.isFinite(pos) ? pos : 0,
+        currentTime: cleanPos,
         duration: dur,
         repeatOne: mobileRepeat,
+        readyState: Number.isFinite(media.readyState) ? media.readyState : 0,
+        networkState: Number.isFinite(media.networkState) ? media.networkState : 0,
+        playbackRate: Number.isFinite(media.playbackRate) ? media.playbackRate : 1,
+        bufferedAheadSec: Number(getMobileBufferedAhead(cleanPos).toFixed(2)),
+        waitingCount: mobileDiagCounts.waiting,
+        stalledCount: mobileDiagCounts.stalled,
+        seekingCount: mobileDiagCounts.seeking,
       };
     }
     if (desktopPlayer) return desktopPlayer.getSnapshot();
@@ -1331,6 +1367,13 @@ multiSync = createMultiDeviceSync({
       currentTime: preferences.get().position || 0,
       duration: 0,
       repeatOne: mobileRepeat,
+      readyState: 0,
+      networkState: 0,
+      playbackRate: 1,
+      bufferedAheadSec: 0,
+      waitingCount: 0,
+      stalledCount: 0,
+      seekingCount: 0,
     };
   },
   setPlaybackRate(rate) {
@@ -1439,7 +1482,7 @@ multiSync = createMultiDeviceSync({
     else if (!playing && snap.playing) desktopPlayer.pause();
     return Promise.resolve(true);
   },
-  onStatusChange({active, room, wsConnected, devices, driftMs, gliding, needsAudioUnlock, roomState}) {
+  onStatusChange({active, room, wsConnected, devices, driftMs, gliding, needsAudioUnlock, roomState, diagnostics}) {
     document.querySelectorAll('.sync-button').forEach(btn => {
       btn.setAttribute('aria-pressed', String(active));
       const dot = btn.querySelector('.sync-live-dot');
@@ -1469,6 +1512,22 @@ multiSync = createMultiDeviceSync({
         const trackTag = songTitle ? ` · 《${songTitle}》` : '';
         syncStatusEl.textContent = `${peerTag}（${linkTag}${driftTag}）${trackTag}`;
       }
+    }
+    if (syncVerEl && diagnostics) syncVerEl.textContent = `${diagnostics.codeVersion} · ${audioQuality}`;
+    if (syncDiagEl && diagnostics) {
+      const a = diagnostics.anchor;
+      const anchorLine = a
+        ? `v${a.seq} (${a.action || '-'}) ${a.anchorPos}s ${a.playing ? '播' : '停'} age=${a.anchorAgeSec}s src=${a.isSelf ? '本机' : a.senderId}`
+        : '无锚点';
+      const rttLine = `活跃=${diagnostics.rttMs ?? '-'}ms | peer=${diagnostics.peerBestRttMs ?? '-'}ms | srv=${diagnostics.serverBestRttMs ?? '-'}ms`;
+      syncDiagEl.textContent =
+        `版本: ${diagnostics.codeVersion} (${flowLayout.matches ? '手机' : '电脑'}/${audioQuality}/${diagnostics.clientId})\n` +
+        `钟差: ${diagnostics.clockOffsetMs}ms (${diagnostics.clockSource}, srvOff=${diagnostics.serverOffsetMs ?? '-'}ms)\n` +
+        `RTT : ${rttLine}\n` +
+        `锚点: ${anchorLine}\n` +
+        `进度: 目标=${diagnostics.targetPos ?? '-'}s / 实际=${diagnostics.actualPos}s (差=${diagnostics.driftMs}ms, ${diagnostics.playbackRate}x)\n` +
+        `缓冲: readyState=${diagnostics.readyState} | 余量=${diagnostics.bufferedAheadSec}s\n` +
+        `事件: waiting=${diagnostics.waitingCount} stalled=${diagnostics.stalledCount} seeking=${diagnostics.seekingCount} (日志${diagnostics.logEntries}条)`;
     }
   },
 });
@@ -1524,6 +1583,42 @@ syncCopyBtn?.addEventListener('click', async () => {
     syncCopyBtn.textContent = '频道 ' + multiSync.getRoom();
     setTimeout(() => { syncCopyBtn.textContent = '复制链接'; }, 1600);
   }
+});
+function buildSyncDiagPayload() {
+  return multiSync.exportLogText({
+    deviceKind: flowLayout.matches ? 'mobile' : 'desktop',
+    audioQuality,
+    streamRevision: STREAM_REVISION,
+  });
+}
+syncCopyLogBtn?.addEventListener('click', async () => {
+  const text = buildSyncDiagPayload();
+  try {
+    await navigator.clipboard.writeText(text);
+    syncCopyLogBtn.textContent = '已复制';
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+    document.body.append(ta);
+    ta.select();
+    try { document.execCommand('copy'); syncCopyLogBtn.textContent = '已复制'; }
+    catch { syncCopyLogBtn.textContent = '请点导出'; }
+    ta.remove();
+  }
+  setTimeout(() => { syncCopyLogBtn.textContent = '复制日志'; }, 1600);
+});
+syncDlLogBtn?.addEventListener('click', () => {
+  const text = buildSyncDiagPayload();
+  const blob = new Blob([text], {type: 'application/json;charset=utf-8'});
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = `sync-diag-${flowLayout.matches ? 'mobile' : 'desktop'}-${multiSync.getRoom()}-${Date.now()}.json`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 5000);
 });
 document.addEventListener('pointerdown', event => {
   if (!syncPopover || syncPopover.hidden) return;
