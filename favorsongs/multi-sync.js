@@ -3,7 +3,11 @@
 // 2. 元数据就绪实时重算目标点：消除 5G 加载原音质音频首包耗时（0.5~2s）造成的起步落后；
 // 3. 单步迟滞锁相环（Hysteresis PLL）：严禁高频反复改写 iOS AVPlayer 的 playbackRate 或周期心跳强行 seek，一次平滑贴合进 20ms 后完全放手原生硬件解码。
 
-const SYNC_CODE_VERSION = 'diag-20261230-3';
+const SYNC_CODE_VERSION = 'sync-20261230-4';
+const IS_IOS_OR_MOBILE = typeof navigator !== 'undefined' && (
+  /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent || '') ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+);
 const SYNC_ROOM_KEY = 'favorite-playlist-sync-room-v1';
 const SYNC_LOG_STORAGE_KEY = 'favorite-playlist-sync-diag-log-v1';
 const MAX_LOG_ENTRIES = 500;
@@ -262,11 +266,28 @@ export function createMultiDeviceSync(adapter) {
   let joinDecisionTimer = 0;
   const burstTimers = [];
 
-  // 单步迟滞锁相状态：杜绝高频改写 iOS playbackRate 和重复 seek
+  // 纠偏状态：iOS/手机端完全禁用 playbackRate 变更，仅用自适应补偿 seek；桌面端 50-150ms 才小幅变速
   let appliedRate = 1;
   let lastRateChangeAt = -Infinity;
   let lastHardSeekAt = -Infinity;
   let lastTrackSwitchAt = -Infinity;
+  let seekCompSec = IS_IOS_OR_MOBILE ? 0.14 : 0.06;
+  let awaitingPlayingAfterSeek = false;
+  let seekPlayingAtPerf = 0;
+  let pendingSeekEval = null;
+  let consecutiveSeekFailures = 0;
+  let correctionHalted = false;
+  let haltReason = '';
+  let noCorrectMode = typeof location !== 'undefined' && new URLSearchParams(location.search).get('nocorrect') === '1';
+  const driftSamples = [];
+
+  // 开播/切歌协同预缓冲与定时起播状态
+  let activePrepId = '';
+  let activePrepMeta = null;
+  const prepReadyPeers = new Set();
+  let prepTimeoutTimer = 0;
+  let scheduledStartTimer = 0;
+  let scheduledStartAtMs = 0;
 
   let lastBroadcastTrack = '';
   let lastBroadcastPlaying = null;
@@ -472,6 +493,13 @@ export function createMultiDeviceSync(adapter) {
       reportedDriftMs: displayedDriftMs(),
       playbackRate: Number((snap.playbackRate ?? appliedRate ?? 1).toFixed(3)),
       appliedRate,
+      rateDisabled: IS_IOS_OR_MOBILE,
+      noCorrectMode,
+      seekCompMs: Math.round(seekCompSec * 1000),
+      consecutiveSeekFailures,
+      correctionHalted,
+      haltReason,
+      blobState: adapter.getBlobState?.() || 'stream',
       readyState: snap.readyState ?? -1,
       networkState: snap.networkState ?? -1,
       bufferedAheadSec: snap.bufferedAheadSec ?? 0,
@@ -480,6 +508,148 @@ export function createMultiDeviceSync(adapter) {
       seekingCount: snap.seekingCount ?? 0,
       logEntries: eventLog.length,
     };
+  }
+
+  function median3(samples) {
+    if (!samples.length) return 0;
+    const arr = samples.slice(-3).sort((a, b) => a - b);
+    return arr[Math.floor(arr.length / 2)];
+  }
+
+  function resetCorrectionState(reason = '') {
+    awaitingPlayingAfterSeek = false;
+    seekPlayingAtPerf = 0;
+    pendingSeekEval = null;
+    consecutiveSeekFailures = 0;
+    correctionHalted = false;
+    haltReason = '';
+    driftSamples.length = 0;
+    setRateOnce(1);
+    if (reason) pushLog('corr_reset', { reason });
+  }
+
+  function clearScheduledStart() {
+    clearTimeout(scheduledStartTimer);
+    scheduledStartTimer = 0;
+    scheduledStartAtMs = 0;
+  }
+
+  function clearPrepBarrier() {
+    clearTimeout(prepTimeoutTimer);
+    prepTimeoutTimer = 0;
+    activePrepId = '';
+    activePrepMeta = null;
+    prepReadyPeers.clear();
+  }
+
+  function scheduleCoordinatedStart(state) {
+    clearScheduledStart();
+    if (!active || !state || !state.playing) return;
+    const targetStartMs = Number(state.startAtMs || state.anchorTimeMs || 0);
+    const delayMs = Math.max(0, Math.round(targetStartMs - utcNow()));
+    scheduledStartAtMs = targetStartMs;
+    pushLog('scheduled_start', {
+      file: state.file,
+      anchorPos: Number((state.anchorPos || 0).toFixed(3)),
+      delayMs,
+      prepId: state.prepId || '',
+    }, true);
+    const fire = () => {
+      scheduledStartTimer = 0;
+      scheduledStartAtMs = 0;
+      if (!active || !roomState || roomState.file !== state.file || !roomState.playing) return;
+      const snap = adapter.getSnapshot();
+      const targetPos = computeTargetPos(roomState, snap.duration);
+      suppressLocalEcho(1500, 500);
+      lastHardSeekAt = performance.now();
+      awaitingPlayingAfterSeek = true;
+      seekPlayingAtPerf = 0;
+      driftSamples.length = 0;
+      pendingSeekEval = { startedAtPerf: performance.now(), appliedCompSec: seekCompSec };
+      pushLog('scheduled_start_fire', {
+        file: state.file,
+        targetPos: Number(targetPos.toFixed(3)),
+        actualPos: Number((snap.currentTime || 0).toFixed(3)),
+      }, true);
+      const res = adapter.playAt(Math.max(0, targetPos + seekCompSec));
+      if (res && typeof res.then === 'function') {
+        res.then(ok => {
+          if (ok === false && roomState?.playing) {
+            needsAudioUnlock = true;
+            emitUI();
+          }
+        }).catch(() => {});
+      }
+      emitUI();
+    };
+    if (delayMs <= 15) fire();
+    else scheduledStartTimer = setTimeout(fire, delayMs);
+  }
+
+  function maybeFirePrepStart() {
+    if (!active || !activePrepMeta || activePrepMeta.senderId !== clientId) return;
+    const peerIds = [...peers.keys()].filter(pid => Date.now() - (peers.get(pid)?.seenAt || 0) < 30000);
+    const allReady = prepReadyPeers.has(clientId) && peerIds.every(pid => prepReadyPeers.has(pid));
+    if (!allReady) return;
+    const meta = activePrepMeta;
+    clearPrepBarrier();
+    const leadMs = 1500;
+    const localNow = Date.now();
+    const sharedNow = utcNow();
+    localSeq = Math.max(localSeq, roomState?.seq || 0) + 1;
+    const startState = {
+      v: 1,
+      room,
+      seq: localSeq,
+      action: 'start',
+      prepId: meta.prepId,
+      updatedAt: Math.round(sharedNow),
+      senderId: clientId,
+      file: meta.file,
+      playing: true,
+      anchorPos: meta.anchorPos,
+      anchorTimeMs: Math.round(sharedNow + leadMs),
+      senderAnchorMs: localNow + leadMs,
+      startAtMs: Math.round(sharedNow + leadMs),
+      repeatOne: meta.repeatOne,
+    };
+    roomState = startState;
+    lastBroadcastTrack = startState.file;
+    lastBroadcastPlaying = true;
+    resetCorrectionState('coordinated_start');
+    mesh.publish(stateTopic(), startState, true);
+    pushLog('tx_state', { action: 'start', seq: startState.seq, file: startState.file, anchorPos: Number(startState.anchorPos.toFixed(3)), leadMs, readyCount: prepReadyPeers.size + 1 }, true);
+    try { broadcastChannel?.postMessage({ type: 'state', state: startState }); } catch {}
+    syncWithApi(startState, { force: true });
+    scheduleCoordinatedStart(startState);
+    emitUI();
+  }
+
+  function startLocalPrep(prepId, file, anchorPos, isSender, repeatOne = false) {
+    activePrepId = prepId;
+    if (isSender) {
+      activePrepMeta = { prepId, file, anchorPos, senderId: clientId, repeatOne };
+      prepReadyPeers.clear();
+      clearTimeout(prepTimeoutTimer);
+      prepTimeoutTimer = setTimeout(() => {
+        if (activePrepId === prepId && activePrepMeta) {
+          pushLog('prep_timeout', { prepId, readyPeers: prepReadyPeers.size }, true);
+          prepReadyPeers.add(clientId);
+          for (const pid of peers.keys()) prepReadyPeers.add(pid);
+          maybeFirePrepStart();
+        }
+      }, 5500);
+    }
+    const prepPromise = adapter.prepareTrackBlob
+      ? adapter.prepareTrackBlob(file, anchorPos)
+      : Promise.resolve(true);
+    Promise.resolve(prepPromise).finally(() => {
+      if (!active || activePrepId !== prepId) return;
+      prepReadyPeers.add(clientId);
+      pushLog('prep_ready_local', { prepId, file }, true);
+      mesh.publish(ctlTopic(), { type: 'ready', from: clientId, prepId, file }, false);
+      if (isSender) maybeFirePrepStart();
+    });
   }
 
   function emitUI() {
@@ -497,7 +667,9 @@ export function createMultiDeviceSync(adapter) {
   }
 
   function setRateOnce(nextRate) {
-    const clean = Number.isFinite(nextRate) ? Number(nextRate.toFixed(3)) : 1;
+    const clean = IS_IOS_OR_MOBILE || noCorrectMode
+      ? 1
+      : (Number.isFinite(nextRate) ? Number(nextRate.toFixed(3)) : 1);
     if (Math.abs(appliedRate - clean) < 0.001) return;
     pushLog('pll_rate', { from: appliedRate, to: clean, driftMs: latestDriftMs });
     appliedRate = clean;
@@ -542,6 +714,29 @@ export function createMultiDeviceSync(adapter) {
     clearTimeout(joinDecisionTimer);
     joinDecisionTimer = 0;
 
+    // 协同预缓冲阶段：全量下载 Blob 并暂停在起点等待全员就绪
+    if (incoming.action === 'prepare' && incoming.prepId) {
+      clearScheduledStart();
+      resetCorrectionState('rx_prepare');
+      suppressLocalEcho(2500, 1500);
+      adapter.pause();
+      startLocalPrep(incoming.prepId, incoming.file, Math.max(0, incoming.anchorPos || 0), false, incoming.repeatOne === true);
+      emitUI();
+      return;
+    }
+
+    // 协同定时起播阶段：所有端按约定 startAtMs 同步开播
+    if (incoming.action === 'start' && Number.isFinite(incoming.startAtMs) && incoming.playing) {
+      clearPrepBarrier();
+      resetCorrectionState('rx_start');
+      lastBroadcastTrack = incoming.file;
+      lastBroadcastPlaying = true;
+      lastTrackSwitchAt = now;
+      scheduleCoordinatedStart(incoming);
+      emitUI();
+      return;
+    }
+
     // 仅在周期心跳到来且本机已在播放同一首歌时：只刷新时间锚点供 PLL 平滑参考，绝不强行打断音频流重做 seek！
     const snap = adapter.getSnapshot();
     const sameTrackAndPlaying = snap.file === incoming.file && Boolean(snap.playing) === Boolean(incoming.playing);
@@ -572,23 +767,32 @@ export function createMultiDeviceSync(adapter) {
       }
     }
 
+    clearScheduledStart();
+    clearPrepBarrier();
     const targetPos = computeTargetPos(incoming, snap.file === incoming.file ? snap.duration : 0);
     lastBroadcastTrack = incoming.file;
     lastBroadcastPlaying = incoming.playing;
-    setRateOnce(1);
-
     if (snap.file !== incoming.file || prevFile !== incoming.file) {
-      lastTrackSwitchAt = performance.now();
+      lastTrackSwitchAt = now;
+      resetCorrectionState('track_switch');
+    } else if (!incoming.playing) {
+      resetCorrectionState('remote_pause');
+    } else {
+      setRateOnce(1);
+      driftSamples.length = 0;
     }
-    if (forceSeek) {
-      lastHardSeekAt = performance.now();
+    if (forceSeek && incoming.playing) {
+      lastHardSeekAt = now;
+      awaitingPlayingAfterSeek = true;
+      seekPlayingAtPerf = 0;
+      pendingSeekEval = { startedAtPerf: now, appliedCompSec: seekCompSec };
     }
 
-    suppressLocalEcho(900, 260);
+    suppressLocalEcho(1200, 350);
     const result = adapter.applyRemote({
       file: incoming.file,
       playing: incoming.playing,
-      position: targetPos,
+      position: incoming.playing && forceSeek ? targetPos + seekCompSec : targetPos,
       repeatOne: incoming.repeatOne === true,
       forceSeek,
     });
@@ -678,10 +882,15 @@ export function createMultiDeviceSync(adapter) {
           emitUI();
         } else if (msg.type === 'bye') {
           peers.delete(msg.from);
+          maybeFirePrepStart();
           emitUI();
         } else if (msg.type === 'hello') {
           triggerPeerPingBurst();
           emitUI();
+        } else if (msg.type === 'ready' && msg.prepId && msg.prepId === activePrepId) {
+          prepReadyPeers.add(msg.from);
+          pushLog('prep_ready_peer', { from: msg.from, prepId: msg.prepId, readyCount: prepReadyPeers.size });
+          maybeFirePrepStart();
         }
       }
     },
@@ -779,6 +988,7 @@ export function createMultiDeviceSync(adapter) {
 
   function runPllTick() {
     if (!active || !roomState) return;
+    if (roomState.action === 'prepare' || scheduledStartTimer) return;
     const snap = adapter.getSnapshot();
 
     if (snap.file !== roomState.file) {
@@ -812,7 +1022,10 @@ export function createMultiDeviceSync(adapter) {
       if (!needsAudioUnlock && !snap.loading && !snap.busy) {
         suppressLocalEcho(1200, 320);
         lastHardSeekAt = performance.now();
-        const res = adapter.playAt(targetPos);
+        awaitingPlayingAfterSeek = true;
+        seekPlayingAtPerf = 0;
+        driftSamples.length = 0;
+        const res = adapter.playAt(Math.max(0, targetPos + seekCompSec));
         if (res && typeof res.then === 'function') {
           res.then(ok => {
             if (ok === false) {
@@ -825,7 +1038,7 @@ export function createMultiDeviceSync(adapter) {
       return;
     }
 
-    // 如果本机本身就是当前这次播放状态的广播源，本机硬件时钟即权威基准，绝不自己追自己！
+    // 本机就是当前广播源：本机硬件时钟即权威基准，绝不自己追自己
     if (roomState.senderId === clientId) {
       latestDriftMs = 0;
       setRateOnce(1);
@@ -841,60 +1054,153 @@ export function createMultiDeviceSync(adapter) {
       else if (drift < -snap.duration / 2) drift += snap.duration;
     }
     latestDriftMs = Math.round(drift * 1000);
-    const absDrift = Math.abs(drift);
     const now = performance.now();
 
-    // 1. 超过 2.6 秒的大偏差：仅在距离上次切歌/硬跳超过 3.5 秒冷却期后才执行一次硬校准（彻底杜绝 5G 缓冲死循环重跳！）
-    if (absDrift > 2.6) {
-      if (now - lastHardSeekAt > 3500 && now - lastTrackSwitchAt > 2800) {
-        lastHardSeekAt = now;
-        setRateOnce(1);
-        suppressLocalEcho(1100, 300);
-        pushLog('pll_hard_seek', { driftMs: latestDriftMs, targetPos: Number(targetPos.toFixed(3)), actualPos: Number((snap.currentTime || 0).toFixed(3)) });
-        // 预留 70ms 解码缓冲提前量，跳跃完成后一步到位
-        adapter.seek(targetPos + 0.07, true, absDrift <= 6.0);
+    const maybeLogTick = (extra = {}) => {
+      if (now - lastSampleLogAt >= 1000) {
+        lastSampleLogAt = now;
+        const d = getDiagnostics();
+        pushLog('tick', {
+          clk: `${d.clockSource}:${d.clockOffsetMs}ms`,
+          rtt: d.rttMs,
+          seq: d.anchor?.seq ?? null,
+          tgt: d.targetPos,
+          act: d.actualPos,
+          drift: d.driftMs,
+          rate: d.playbackRate,
+          comp: d.seekCompMs,
+          rs: d.readyState,
+          buf: d.bufferedAheadSec,
+          w: d.waitingCount,
+          s: d.stalledCount,
+          k: d.seekingCount,
+          ...extra,
+        });
       }
+    };
+
+    // 独立测试模式：固定 1.0x 且不做任何 seek/变速纠偏，只记日志验证底层解码是否还卡
+    if (noCorrectMode) {
+      setRateOnce(1);
+      maybeLogTick({ mode: 'nocorrect' });
       emitUI();
       return;
     }
 
-    // 2. 单步迟滞变速锁相（iOS AVPlayer 零卡顿核心）：
-    // - 原速 1.0x 下：误差 <= 55ms 完全不动；超出 55ms 时一次性挂入固定档位（±2% 或 ±4%），中途绝不反复改写 playbackRate
-    // - 追帧档位下：一路平滑滑行直到误差收窄进 <= 18ms（或越过 0 点），一次性切回 1.0x 原速锁死！
-    if (appliedRate === 1) {
-      if (absDrift > 0.055) {
-        const step = absDrift > 0.18 ? 0.04 : 0.022;
-        setRateOnce(drift > 0 ? 1 + step : 1 - step);
+    // 连续 3 次 seek 失败熔断：停止一切纠偏，避免死循环卡顿
+    if (correctionHalted) {
+      setRateOnce(1);
+      maybeLogTick({ halted: true });
+      emitUI();
+      return;
+    }
+
+    // seek 后先等 playing 事件触发（超时 3.5s 兜底），再稳定 1 秒才开始采样量误差
+    if (awaitingPlayingAfterSeek) {
+      if (now - lastHardSeekAt >= 3500 && snap.audible) {
+        awaitingPlayingAfterSeek = false;
+        seekPlayingAtPerf = now;
+        driftSamples.length = 0;
+      } else {
+        maybeLogTick({ wait: 'playing' });
+        emitUI();
+        return;
       }
-    } else {
-      const crossedZero = (appliedRate > 1 && drift <= 0.014) || (appliedRate < 1 && drift >= -0.014);
-      if (absDrift <= 0.018 || crossedZero) {
+    }
+    if (seekPlayingAtPerf > 0 && now - seekPlayingAtPerf < 1000) {
+      maybeLogTick({ wait: 'settle' });
+      emitUI();
+      return;
+    }
+
+    // 连续 3 次采样取中位数，避免单次 currentTime 抖动误触发
+    driftSamples.push(drift);
+    if (driftSamples.length > 3) driftSamples.shift();
+    if (driftSamples.length < 3) {
+      maybeLogTick({ wait: `sample${driftSamples.length}` });
+      emitUI();
+      return;
+    }
+
+    const medDrift = median3(driftSamples);
+    const absMed = Math.abs(medDrift);
+    latestDriftMs = Math.round(medDrift * 1000);
+
+    // 若刚完成一次 seek 且已稳定满 1 秒 + 取够 3 次中位数：根据实测落后值自动修正 seek 补偿量
+    if (pendingSeekEval) {
+      const oldComp = seekCompSec;
+      seekCompSec = Math.max(0, Math.min(0.8, seekCompSec + medDrift * 0.65));
+      const ok = absMed <= 0.15;
+      if (ok) consecutiveSeekFailures = 0;
+      else consecutiveSeekFailures++;
+      pushLog('seek_calib', {
+        residualMs: Math.round(medDrift * 1000),
+        oldCompMs: Math.round(oldComp * 1000),
+        newCompMs: Math.round(seekCompSec * 1000),
+        ok,
+        failures: consecutiveSeekFailures,
+      }, true);
+      pendingSeekEval = null;
+      if (consecutiveSeekFailures >= 3) {
+        correctionHalted = true;
+        haltReason = `连续3次seek后误差仍超150ms（最近实测 ${Math.round(medDrift * 1000)}ms）`;
         setRateOnce(1);
-      } else if (now - lastRateChangeAt > 2400) {
-        // 超过 2.4 秒仍相差较大时才允许换一次快慢档，绝不每帧改写
-        const desiredStep = absDrift > 0.18 ? 0.04 : 0.022;
-        const desiredRate = drift > 0 ? 1 + desiredStep : 1 - desiredStep;
-        if (Math.abs(desiredRate - appliedRate) > 0.01) setRateOnce(desiredRate);
+        pushLog('correction_halted', {
+          reason: haltReason,
+          seekCompMs: Math.round(seekCompSec * 1000),
+        }, true);
+        maybeLogTick({ halted: true });
+        emitUI();
+        return;
       }
     }
-    if (now - lastSampleLogAt >= 1000) {
-      lastSampleLogAt = now;
-      const d = getDiagnostics();
-      pushLog('tick', {
-        clk: `${d.clockSource}:${d.clockOffsetMs}ms`,
-        rtt: d.rttMs,
-        seq: d.anchor?.seq ?? null,
-        tgt: d.targetPos,
-        act: d.actualPos,
-        drift: d.driftMs,
-        rate: d.playbackRate,
-        rs: d.readyState,
-        buf: d.bufferedAheadSec,
-        w: d.waitingCount,
-        s: d.stalledCount,
-        k: d.seekingCount,
-      });
+
+    // 规则 3 & 6：误差 >150ms -> 直接 seek 一次（目标 = 房间进度 + 自适应补偿量），两次 seek 至少间隔 5 秒
+    if (absMed > 0.15) {
+      if (now - lastHardSeekAt >= 5000 && now - lastTrackSwitchAt >= 2000) {
+        lastHardSeekAt = now;
+        awaitingPlayingAfterSeek = true;
+        seekPlayingAtPerf = 0;
+        driftSamples.length = 0;
+        pendingSeekEval = { startedAtPerf: now, appliedCompSec: seekCompSec };
+        setRateOnce(1);
+        suppressLocalEcho(1500, 500);
+        const seekTarget = Math.max(0, targetPos + seekCompSec);
+        pushLog('pll_seek', {
+          medDriftMs: Math.round(medDrift * 1000),
+          targetPos: Number(targetPos.toFixed(3)),
+          seekCompMs: Math.round(seekCompSec * 1000),
+          seekTarget: Number(seekTarget.toFixed(3)),
+          actualPos: Number((snap.currentTime || 0).toFixed(3)),
+        }, true);
+        adapter.seek(seekTarget, true, absMed <= 6.0);
+      }
+      maybeLogTick();
+      emitUI();
+      return;
     }
+
+    // 规则 5 & 6：误差 <50ms 什么都不做；50–150ms 桌面端小幅变速一次设定、对齐后恢复 1.0；
+    // iOS/手机端实测改 playbackRate 会触发 AVPlayer 220–680ms 冻结，因此手机端完全不变速、锁定 1.0x！
+    if (absMed < 0.05) {
+      if (appliedRate !== 1) {
+        setRateOnce(1);
+        driftSamples.length = 0;
+      }
+    } else if (!IS_IOS_OR_MOBILE) {
+      if (appliedRate === 1) {
+        setRateOnce(medDrift > 0 ? 1.02 : 0.98);
+        driftSamples.length = 0;
+      } else {
+        const crossedZero = (appliedRate > 1 && medDrift <= 0.015) || (appliedRate < 1 && medDrift >= -0.015);
+        if (crossedZero) {
+          setRateOnce(1);
+          driftSamples.length = 0;
+        }
+      }
+    }
+
+    maybeLogTick();
     emitUI();
   }
 
@@ -950,6 +1256,9 @@ export function createMultiDeviceSync(adapter) {
 
   function closeChannels() {
     clearBurstTimers();
+    clearScheduledStart();
+    clearPrepBarrier();
+    resetCorrectionState();
     clearTimeout(joinDecisionTimer);
     clearInterval(pllTimer);
     clearInterval(pollTimer);
@@ -969,12 +1278,72 @@ export function createMultiDeviceSync(adapter) {
     apiPeerCount = 0;
   }
 
+  function startCoordinatedPlay(snap, reason = 'prepare') {
+    if (!active || !snap?.file) return false;
+    clearScheduledStart();
+    clearPrepBarrier();
+    resetCorrectionState(reason);
+    const prepId = randomId('prep');
+    const anchorPos = Math.max(0, Number.isFinite(snap.currentTime) ? snap.currentTime : 0);
+    const sharedNow = utcNow();
+    localSeq = Math.max(localSeq, roomState?.seq || 0) + 1;
+    const prepState = {
+      v: 1,
+      room,
+      seq: localSeq,
+      action: 'prepare',
+      prepId,
+      updatedAt: Math.round(sharedNow),
+      senderId: clientId,
+      file: snap.file,
+      playing: true,
+      anchorPos,
+      anchorTimeMs: Math.round(sharedNow),
+      senderAnchorMs: Date.now(),
+      repeatOne: Boolean(snap.repeatOne),
+    };
+    roomState = prepState;
+    lastBroadcastTrack = prepState.file;
+    lastBroadcastPlaying = true;
+    suppressLocalEcho(2500, 1500);
+    adapter.pause();
+    mesh.publish(stateTopic(), prepState, true);
+    pushLog('tx_state', { action: 'prepare', seq: prepState.seq, prepId, file: prepState.file, anchorPos: Number(anchorPos.toFixed(3)) }, true);
+    try { broadcastChannel?.postMessage({ type: 'state', state: prepState }); } catch {}
+    syncWithApi(prepState, { force: true });
+    startLocalPrep(prepId, prepState.file, anchorPos, true, prepState.repeatOne);
+    emitUI();
+    return true;
+  }
+
   return {
     isActive: () => active,
     getRoom: () => room,
     getCodeVersion: () => SYNC_CODE_VERSION,
     getDiagnostics,
+    isNoCorrectMode: () => noCorrectMode,
+    setNoCorrectMode(enabled) {
+      noCorrectMode = Boolean(enabled);
+      if (noCorrectMode) {
+        setRateOnce(1);
+        driftSamples.length = 0;
+      } else {
+        resetCorrectionState('resume_correct');
+      }
+      pushLog('nocorrect_toggle', { enabled: noCorrectMode }, true);
+      emitUI();
+      return noCorrectMode;
+    },
+    recordCustomEvent(name, detail = {}, immediate = false) {
+      pushLog(name, detail, immediate);
+    },
     recordMediaEvent(type, detail = {}) {
+      if (type === 'playing' && awaitingPlayingAfterSeek) {
+        awaitingPlayingAfterSeek = false;
+        seekPlayingAtPerf = performance.now();
+        driftSamples.length = 0;
+        pushLog('seek_playing_settled', detail);
+      }
       pushLog('media_' + type, detail);
       emitUI();
     },
@@ -1074,11 +1443,16 @@ export function createMultiDeviceSync(adapter) {
         adapter.unlockAudio?.();
       }
       if (!active) this.enable({ userGesture });
+      const snap = adapter.getSnapshot();
+      if (snap.file && snap.playing && onlineDeviceCount() >= 2 && wsConnected) {
+        return startCoordinatedPlay(snap, 'push');
+      }
       return broadcastLocalSnapshot({ force: true, action: 'push' });
     },
     unlockAndJoin() {
       needsAudioUnlock = false;
       adapter.unlockAudio?.();
+      resetCorrectionState('unlock_join');
       if (roomState) applyRoomStateImmediate(roomState, { forceSeek: true });
       emitUI();
     },
@@ -1097,6 +1471,11 @@ export function createMultiDeviceSync(adapter) {
         if (now < suppressStateUntil || snap.loading) return;
         if (snap.file === lastBroadcastTrack && Boolean(snap.playing) === lastBroadcastPlaying) return;
       } else if (reason !== 'track-manual' && now < suppressUntil) {
+        return;
+      }
+
+      if (onlineDeviceCount() >= 2 && wsConnected && (reason === 'track-manual' || (reason === 'state' && snap.playing && !lastBroadcastPlaying))) {
+        startCoordinatedPlay(snap, reason);
         return;
       }
 

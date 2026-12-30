@@ -14,6 +14,64 @@ let audioQuality = preferences.get().quality;
 qualityControl.value = audioQuality;
 const originalAudioRevisions = new Map([['jiang-nan-dj-lin-jun-jie.m4a', 'faststart1'], ['qing-ge-dj-liang-jing-ru.m4a', 'faststart1']]);
 const audioPath = song => audioQuality === 'original' ? `${song.file}${originalAudioRevisions.has(song.file) ? `?v=${originalAudioRevisions.get(song.file)}` : ''}` : `streams/${song.file.replace(/\.(?:mp3|m4a)$/i, '.m4a')}?v=${STREAM_REVISION}`;
+
+// 同播全量 Blob 缓存：先完整下载整首歌到内存生成 ObjectURL 再播放，避免播放中途流式缓冲抖动；最多保留 2 首并自动释放旧 URL
+const syncBlobCache = new Map();
+const syncBlobPending = new Map();
+let syncBlobStatus = 'idle';
+
+function getCachedSyncBlobUrl(song) {
+  if (!song) return null;
+  const key = audioPath(song);
+  return syncBlobCache.get(key) || null;
+}
+
+async function ensureSyncBlob(song) {
+  if (!song) return null;
+  const key = audioPath(song);
+  if (syncBlobCache.has(key)) {
+    syncBlobStatus = 'cached';
+    return syncBlobCache.get(key);
+  }
+  if (syncBlobPending.has(key)) return syncBlobPending.get(key);
+  const t0 = performance.now();
+  syncBlobStatus = 'downloading';
+  multiSync?.recordCustomEvent?.('blob_fetch_start', { file: song.file, quality: audioQuality });
+  const task = fetch(key, { cache: 'force-cache' })
+    .then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.blob();
+    })
+    .then(blob => {
+      const url = URL.createObjectURL(blob);
+      syncBlobCache.set(key, url);
+      while (syncBlobCache.size > 2) {
+        const oldestKey = syncBlobCache.keys().next().value;
+        const oldestUrl = syncBlobCache.get(oldestKey);
+        syncBlobCache.delete(oldestKey);
+        try { URL.revokeObjectURL(oldestUrl); } catch {}
+      }
+      syncBlobStatus = 'ready';
+      multiSync?.recordCustomEvent?.('blob_fetch_done', {
+        file: song.file,
+        bytes: blob.size,
+        ms: Math.round(performance.now() - t0),
+        ok: true,
+      });
+      return url;
+    })
+    .catch(err => {
+      syncBlobStatus = 'fallback';
+      multiSync?.recordError?.('blob_fetch', err, { file: song.file });
+      return null;
+    })
+    .finally(() => {
+      syncBlobPending.delete(key);
+    });
+  syncBlobPending.set(key, task);
+  return task;
+}
+
 const playbackSong = song => ({
   ...song,
   repeatOne: preferences.get().repeatOne,
@@ -22,7 +80,7 @@ const playbackSong = song => ({
     const live = multiSync?.isActive() ? multiSync.getLivePosition(song.file, dur) : null;
     return Number.isFinite(live) ? live + 1.05 : null;
   },
-  audioFile: audioPath(song),
+  audioFile: (multiSync?.isActive() && getCachedSyncBlobUrl(song)) || audioPath(song),
   detailsFile: `details/${song.file.replace(/\.(?:mp3|m4a)$/i, '.json')}?v=${STREAM_REVISION}`,
 });
 
@@ -266,7 +324,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false, fro
   if (!restore && !fromSync) multiSync?.notifyLocalAction('track-manual');
   try {
     if (desktopPlayer) { desktopPlayer.select(playbackSong(song), {autoplay: !restore}); return; }
-    desktopModule ||= import('./vinyl-desktop.js?v=7360546a4ec7');
+    desktopModule ||= import('./vinyl-desktop.js?v=2da22d0c0c50');
     let loadTimer;
     const {createVinylPlayer} = await Promise.race([desktopModule, new Promise((_, reject) => {
       loadTimer = setTimeout(() => reject(Error('播放器加载超时，请重试')), 30000);
@@ -475,13 +533,27 @@ function playMobile() {
   });
 }
 function loadMobileSource(position, autoplay, retry = 0) {
-  ++mobileRequest;
+  const reqId = ++mobileRequest;
   delete media.dataset.syncWarm;
   if (!retry) mobileStallRetries = 0;
   pendingSeek = position;
   retryButton.hidden = true;
   try { media.playbackRate = 1; } catch {}
   media.preload = autoplay ? 'auto' : 'none';
+  const expectedSong = mobileSong;
+  if (multiSync?.isActive() && expectedSong) {
+    return ensureSyncBlob(expectedSong).then(blobUrl => {
+      if (reqId !== mobileRequest || mobileSong !== expectedSong) return false;
+      const base = audioPath(expectedSong);
+      const src = blobUrl || (retry ? `${base}${base.includes('?') ? '&' : '?'}retry=${retry}` : base);
+      if (media.src !== src) {
+        media.src = src;
+        media.load();
+      }
+      if (!autoplay) return true;
+      return playMobile();
+    });
+  }
   const base = audioPath(mobileSong);
   media.src = retry ? `${base}${base.includes('?') ? '&' : '?'}retry=${retry}` : base;
   if (autoplay) return playMobile();
@@ -497,7 +569,12 @@ function updateMobilePositionState(force = false) {
   mobileLastPositionSync = now;
   const pos = Math.max(0, Math.min(media.duration, Number.isFinite(media.currentTime) ? media.currentTime : 0));
   const rate = Number.isFinite(media.playbackRate) && media.playbackRate > 0 ? media.playbackRate : 1;
-  try { navigator.mediaSession.setPositionState?.({duration: media.duration, playbackRate: rate, position: pos}); } catch {}
+  try {
+    navigator.mediaSession.setPositionState?.({duration: media.duration, playbackRate: rate, position: pos});
+    if (multiSync?.isActive()) {
+      multiSync.recordCustomEvent?.('lockscreen_pos', { pos: Number(pos.toFixed(3)), rate: Number(rate.toFixed(3)), force });
+    }
+  } catch {}
 }
 function seekMobileTo(seconds, {fromSync = false} = {}) {
   if (!mobileSong || !Number.isFinite(Number(seconds))) return;
@@ -595,6 +672,11 @@ media.addEventListener('seeked', () => {
   const wasProgrammatic = programmaticMobileSeek;
   programmaticMobileSeek = false;
   saveMobilePosition(true); updateMobilePositionState(true);
+  multiSync?.recordMediaEvent?.('seeked', {
+    currentTime: Number((media.currentTime || 0).toFixed(3)),
+    readyState: media.readyState || 0,
+    programmatic: wasProgrammatic,
+  });
   if (!wasProgrammatic && !pendingSeek) multiSync?.notifyLocalAction('seek');
 });
 media.addEventListener('pause', () => {
@@ -621,6 +703,11 @@ media.addEventListener('playing', () => {
   bindMobileMediaSession();
   updateMobilePositionState(true);
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'playing'; } catch {}
+  multiSync?.recordMediaEvent?.('playing', {
+    currentTime: Number((media.currentTime || 0).toFixed(3)),
+    readyState: media.readyState || 0,
+    bufferedAheadSec: Number(getMobileBufferedAhead(media.currentTime || 0).toFixed(2)),
+  });
   multiSync?.notifyLocalAction('state');
 });
 document.addEventListener('visibilitychange', () => {
@@ -1347,6 +1434,7 @@ const debugSummaryEl = document.querySelector('#debug-log-summary');
 const debugCopyBtn = document.querySelector('#debug-log-copy');
 const debugDlBtn = document.querySelector('#debug-log-dl');
 const debugClearBtn = document.querySelector('#debug-log-clear');
+const debugNoCorrectBtn = document.querySelector('#debug-log-nocorrect');
 const debugFallbackText = document.querySelector('#debug-log-fallback');
 
 function formatDiagReadout(d) {
@@ -1356,8 +1444,16 @@ function formatDiagReadout(d) {
     ? `v${a.seq} (${a.action || '-'}) ${a.anchorPos}s ${a.playing ? '播' : '停'} age=${a.anchorAgeSec}s src=${a.isSelf ? '本机' : a.senderId}`
     : '无锚点';
   const rttLine = `活跃=${d.rttMs ?? '-'}ms | peer=${d.peerBestRttMs ?? '-'}ms | srv=${d.serverBestRttMs ?? '-'}ms`;
+  const modeTag = d.noCorrectMode
+    ? '1.0不纠偏测试'
+    : d.correctionHalted
+      ? `已熔断(${d.haltReason})`
+      : d.rateDisabled
+        ? `仅seek(补偿${d.seekCompMs}ms,连败${d.consecutiveSeekFailures}/3)`
+        : `seek+微变速(补偿${d.seekCompMs}ms,连败${d.consecutiveSeekFailures}/3)`;
   return (
     `版本: ${d.codeVersion} (${flowLayout.matches ? '手机' : '电脑'}/${audioQuality}/${d.clientId})\n` +
+    `策略: ${modeTag} | Blob=${d.blobState}\n` +
     `钟差: ${d.clockOffsetMs}ms (${d.clockSource}, srvOff=${d.serverOffsetMs ?? '-'}ms)\n` +
     `RTT : ${rttLine}\n` +
     `锚点: ${anchorLine}\n` +
@@ -1375,16 +1471,58 @@ function refreshDebugWidgets(diagnostics) {
   if (syncDiagEl) syncDiagEl.textContent = text;
   if (debugVerEl) debugVerEl.textContent = `${d.codeVersion} · ${audioQuality}`;
   if (debugSummaryEl) debugSummaryEl.textContent = text;
+  if (debugNoCorrectBtn) {
+    debugNoCorrectBtn.textContent = d.noCorrectMode ? '1.0不纠偏: 开' : '1.0不纠偏: 关';
+  }
   if (debugTriggerBtn && debugMode) {
     debugTriggerBtn.hidden = false;
     debugTriggerBtn.textContent = `日志 (${d.logEntries})`;
   }
 }
 
+window.addEventListener('desktopmediaevent', event => {
+  const detail = event.detail || {};
+  if (detail.type) multiSync?.recordMediaEvent?.(detail.type, detail);
+});
+
 multiSync = createMultiDeviceSync({
   hasSong: file => additionOrder.has(file),
   hasStorageConsent: () => preferences.hasConsent(),
   unlockAudio: unlockActiveDeviceAudio,
+  getBlobState: () => syncBlobStatus,
+  async prepareTrackBlob(file, position = 0) {
+    const songIndex = additionOrder.get(file);
+    const song = songIndex !== undefined ? addedSongs[songIndex] : null;
+    if (!song) return false;
+    const blobUrl = await ensureSyncBlob(song);
+    if (flowLayout.matches) {
+      if (mobileSong !== song) {
+        await selectMobileSong(song, false, {fromSync: true, startPosition: Math.max(0, position)});
+      } else if (blobUrl && media.src !== blobUrl) {
+        pendingSeek = Math.max(0, position);
+        media.src = blobUrl;
+        media.load();
+      } else {
+        seekMobileTo(Math.max(0, position), {fromSync: true});
+      }
+      if (media.readyState < 3) {
+        await new Promise(resolve => {
+          let done = false;
+          const finish = () => { if (!done) { done = true; clearTimeout(t); media.removeEventListener('canplaythrough', finish); media.removeEventListener('canplay', finish); media.removeEventListener('loadeddata', finish); resolve(); } };
+          const t = setTimeout(finish, 4000);
+          media.addEventListener('canplaythrough', finish, {once: true});
+          media.addEventListener('canplay', finish, {once: true});
+          media.addEventListener('loadeddata', finish, {once: true});
+        });
+      }
+      return true;
+    }
+    if (!desktopPlayer || songs[activeIndex]?.file !== song.file) {
+      preferences.update({file: song.file, position: Math.max(0, position)});
+      await selectDesktopSong(song, {restore: true, navigation: true, fromSync: true});
+    }
+    return true;
+  },
   getSnapshot() {
     if (flowLayout.matches) {
       const playing = Boolean(mobileSong && !media.paused && !media.ended && media.dataset.syncWarm !== 'true');
@@ -1702,6 +1840,10 @@ syncClearLogBtn?.addEventListener('click', clearAllDiagLogs);
 debugCopyBtn?.addEventListener('click', () => copyDiagLog(debugCopyBtn, debugFallbackText));
 debugDlBtn?.addEventListener('click', downloadDiagLog);
 debugClearBtn?.addEventListener('click', clearAllDiagLogs);
+debugNoCorrectBtn?.addEventListener('click', () => {
+  multiSync.setNoCorrectMode(!multiSync.isNoCorrectMode());
+  refreshDebugWidgets();
+});
 
 // ?debug=1 顶部常驻日志按钮：面板只能手动点 × 关闭，点播放、切歌或点空白处都不会关闭
 if (debugMode && debugTriggerBtn && debugPanel) {
