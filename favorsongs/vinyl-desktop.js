@@ -1,8 +1,8 @@
 // Loaded on desktop selection or restoration, with audio deferred until play.
 // The iframe isolates the
 // reference player's renderer and wheel gestures from the playlist controls.
-export function createVinylPlayer({onState, onNavigate, onPreferences}) {
-  let frame, pending, selected, playerAPI, state = 'idle', disposed = false;
+export function createVinylPlayer({onState, onNavigate, onPreferences, onMultiSync, onSeeked}) {
+  let frame, pending, selected, playerAPI, state = 'idle', disposed = false, latestSyncInfo = null;
   const stage = document.querySelector('#vinyl-stage');
   function ready() {
     if (pending) return pending;
@@ -24,10 +24,18 @@ export function createVinylPlayer({onState, onNavigate, onPreferences}) {
         win.addEventListener('playlistpreferences', event => {
           if (!disposed && (event.detail.file === null || event.detail.file === selected?.file)) onPreferences?.(event.detail);
         });
+        win.addEventListener('playlistmultisync', event => {
+          if (!disposed) onMultiSync?.(event.detail);
+        });
+        win.addEventListener('playlistseeked', event => {
+          if (!disposed && event.detail?.file === selected?.file) onSeeked?.(event.detail);
+        });
         stage.classList.remove('is-loading'); stage.classList.add('is-ready');
-        playerAPI = win.vinylPlayer; resolve(playerAPI);
+        playerAPI = win.vinylPlayer;
+        if (latestSyncInfo) playerAPI.setMultiSync?.(latestSyncInfo);
+        resolve(playerAPI);
       }, {once:true});
-      frame.src = new URL('./vinyl-player.html?v=252f5e26a9bd', import.meta.url).href;
+      frame.src = new URL('./vinyl-player.html?v=1c3ed320f85c', import.meta.url).href;
       stage.append(frame);
     });
     return pending;
@@ -53,9 +61,15 @@ export function createVinylPlayer({onState, onNavigate, onPreferences}) {
     },
     setShuffle(value) { if (playerAPI) playerAPI.setShuffle(value); else ready().then(player => { if (!disposed) player.setShuffle(value); }).catch(() => {}); },
     setRepeatOne(value) { if (playerAPI) playerAPI.setRepeatOne(value); else ready().then(player => { if (!disposed) player.setRepeatOne(value); }).catch(() => {}); },
+    setMultiSync(info) { latestSyncInfo = info; playerAPI?.setMultiSync?.(info); },
+    setPlaybackRate(rate) { playerAPI?.setPlaybackRate?.(rate); },
+    getSnapshot() { return playerAPI?.getSnapshot?.() || { file: selected?.file || null, playing: state === 'playing' || state === 'loading', audible: false, busy: state === 'loading', loading: state === 'loading', currentTime: 0, duration: 0, repeatOne: false }; },
+    unlock() { playerAPI?.unlock?.(); },
     play() { playerAPI?.play?.(); },
     toggle() { playerAPI?.toggle?.(); },
     pause() { playerAPI?.pause?.(); },
+    seekTo(seconds) { playerAPI?.seekTo?.(seconds); },
+    seekSilent(seconds, resume) { if (playerAPI?.seekSilent) playerAPI.seekSilent(seconds, resume); else playerAPI?.seekTo?.(seconds); },
     seekBy(delta) { playerAPI?.seekBy?.(delta); },
     save() { frame?.contentWindow?.vinylPlayer?.save(); },
     destroy() {

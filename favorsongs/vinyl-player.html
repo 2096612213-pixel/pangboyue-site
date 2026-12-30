@@ -644,10 +644,13 @@ return a}},{key:"addTagReader",value:function(b){u.push(b);return a}},{key:"remo
     }
 
     .transport-group {
+      box-sizing: border-box;
+      width: 314px;
       display: flex;
       align-items: center;
-      gap: 22px;
-      padding: 6px 20px;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 6px 12px;
       border-radius: 999px;
       background: rgba(16, 16, 19, 0.78);
       border: 1px solid rgba(255, 255, 255, 0.11);
@@ -665,6 +668,7 @@ return a}},{key:"addTagReader",value:function(b){u.push(b);return a}},{key:"remo
     .deck-volume input:focus-visible {outline:2px solid #e8d0a4;outline-offset:3px}
 
     .ctrl-btn {
+      position: relative;
       background: transparent;
       border: none;
       color: #a1a1aa;
@@ -678,13 +682,25 @@ return a}},{key:"addTagReader",value:function(b){u.push(b);return a}},{key:"remo
       border-radius: 50%;
     }
 
+    .ctrl-btn .sync-live-dot {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #6ee7b7;
+      box-shadow: 0 0 6px #34d399;
+    }
+    .ctrl-btn .sync-live-dot[hidden] { display: none; }
+
     .ctrl-btn:hover {
       color: #ffffff;
       background: rgba(255, 255, 255, 0.08);
       transform: scale(1.06);
     }
 
-    .ctrl-btn.shuffle-button[aria-pressed="true"], .ctrl-btn.repeat-one[aria-pressed="true"] {
+    .ctrl-btn.shuffle-button[aria-pressed="true"], .ctrl-btn.repeat-one[aria-pressed="true"], .ctrl-btn.multi-sync-btn[aria-pressed="true"] {
       color: #e8d0a4;
       background: rgba(222, 191, 140, 0.16);
       box-shadow: inset 0 0 0 1px rgba(222, 191, 140, 0.32);
@@ -1116,6 +1132,15 @@ return a}},{key:"addTagReader",value:function(b){u.push(b);return a}},{key:"remo
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/><path d="M11 10l1-1v6m-1 0h2"/>
         </svg>
+      </button>
+      <button class="ctrl-btn multi-sync-btn" id="btn-multi-sync" type="button" title="多设备同播" aria-label="多设备同播" aria-pressed="false">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2.6 11.5 12.8 9.1v8.5L2.6 20z"/>
+          <path d="M7.7 18.8v2.4M4.9 21.85l5.6-1.3"/>
+          <path d="M6.9 10.5V7.6l10.2-2.4v8.5l-4.3 1"/>
+          <path d="M11.2 6.6V4.1L21.4 1.7v8.5l-4.3 1"/>
+        </svg>
+        <span class="sync-live-dot" id="deck-sync-dot" hidden></span>
       </button>
     </div>
     <label class="deck-volume"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg><input id="deck-volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="音量"></label>
@@ -4740,6 +4765,6 @@ const AutomaticLyrics=(()=>{
     applyTonearmTransformAndLighting();bindProgressRing();
     requestAnimationFrame(animateLoop);
   </script>
-  <script src="vinyl-bridge.js?v=dd253b2504cf"></script>
+  <script src="vinyl-bridge.js?v=99b7ea635c7c"></script>
 </body>
 </html>

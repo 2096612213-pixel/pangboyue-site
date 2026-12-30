@@ -4,6 +4,7 @@ import {createReadStream} from 'node:fs';
 import {stat, realpath} from 'node:fs/promises';
 import {dirname, extname, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {onRequest as handleSyncApi} from '../functions/api/sync.js';
 
 const root=await realpath(resolve(dirname(fileURLToPath(import.meta.url)),'..'));
 const args=process.argv.slice(2);
@@ -35,6 +36,19 @@ function reply(res,status,message,headers={}) {
   res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store',...headers});res.end(message);
 }
 const server=createServer(async(req,res)=>{
+  if(req.url?.startsWith('/api/sync')&&['GET','POST'].includes(req.method)) {
+    try {
+      const chunks=[];
+      for await (const c of req) chunks.push(c);
+      const body=chunks.length?Buffer.concat(chunks):undefined;
+      const webReq=new Request(`http://127.0.0.1:${port}${req.url}`,{method:req.method,headers:req.headers,body});
+      const webRes=await handleSyncApi({request:webReq});
+      const out=Buffer.from(await webRes.arrayBuffer());
+      res.writeHead(webRes.status,Object.fromEntries(webRes.headers.entries()));
+      res.end(out);
+    } catch {reply(res,500,'同播接口调用失败。');}
+    return;
+  }
   if(!['GET','HEAD'].includes(req.method)) {reply(res,405,'只支持读取文件。',{Allow:'GET, HEAD'});return;}
   try {
     const url=new URL(req.url,'http://127.0.0.1');

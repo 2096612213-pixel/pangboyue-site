@@ -194,12 +194,138 @@ no 既然选了外院的 就是要选工科考的难的 有区分度的 考高�
 
 每个人都有自己的路要走 谁来讲道理都没用的 得自己撞了墙才知道错 知道改
 
+## 2026-12-30
 
 
+感觉只有她发了微信状态我才比较好找话说吧
 
+她今天怎么不发微信状态
 
+她今天怎么不发新状态了呀啊啊啊啊啊啊啊啊啊啊啊啊啊啊啊啊啊啊
 
+我哭死
 
+不是 我真不知道接下来怎么说话了 因为那沙县小吃实在太难吃了 数电我也还没开始学 看起来这两个话题暂时说不了
 
+胸大的女生其实很好追 因为她们雌性激素多 待人都很温柔
 
+笑死我了
 
+世界上不幸的人还是太多了 可以少我一个吗
+
+呜呜呜她今天怎么还不发状态 她前几天都是这个点发的呀
+
+争取每天从两句话到六句话
+
+加快一下进度
+
+我后面要找机会聊更多
+
+我原来吃了两次他的鸡腿饭 我去都不想再去了 感觉比学校食堂还难吃
+
+不过这个沙县小吃是真几把难吃
+
+如果能时光倒流 回到过去
+
+也许她看到有个男的每天莫名其妙的给她的状态下面评论一些莫名其妙的话 想的比我还多
+
+然后把那组自拍的朋友圈也删了
+
+只有一次她发了一个自拍 我估计是不满意 持续了一晚上就删了
+
+她每发一个状态一般是持续24小时
+
+然后告诉我千万不要骑车走那里 就不会遇到她
+
+好想回到第一次遇到她的那个晚上的十分钟前
+
+好想回到那天晚上再跟当时的她说几句话
+
+我第一天晚上看到她是戴着眼镜 跟我好小声的说话 好可爱
+
+这样她的朋友圈不会出现在任何人的时间线里面 但是点进她的头像能看到她三天前确实发过
+
+然后过三天 她就会把她三天前发的朋友圈改成全体人可见
+
+刚发出去我估计是全体人不可见
+
+她朋友圈也全是自拍 但是她发朋友圈好隐蔽
+
+第三天发的是个图书馆照片
+
+第二天发的是个模电
+
+第一天她发的是个自拍
+
+图书馆咋这么多傅首尔面相的女的
+
+看得我好害怕被炼成保研丹
+
+但是也有种树郭驼陀传说过 其视也若子 其置也若弃 感觉各有各的道理吧
+
+到时候重买个树苗回来种就行了
+
+小树苗要慢慢长大 急不得 很容易碰到大自然的什么台风 暴雪 大雨 把树苗杀掉
+
+跟种树一样 要用心呵护
+
+每一步像下棋一样
+
+真是感觉跟玩现实世界galgame一样
+
+我现在是一个正常追的过程吧
+
+我要加点速了 争取这学期期末考完试之前看能不能把她约出来一次
+
+如果真能连着这样每天说两三句话说上100天或者半年多 然后我再试试找找机会 找找理由约出来
+
+我打算先这么跟她聊100天看看
+
+然后每天聊两句
+
+青青糯山真好喝
+
+---
+
+<img src="/thoughts/2026-W53/media/2026-12-30-01.jpg" alt="12 月 30 日图片 1" width="1170" height="2532" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-30-02.jpg" alt="12 月 30 日图片 2" width="1170" height="2532" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-30-03.jpg" alt="12 月 30 日图片 3" width="1170" height="2532" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-30-04.jpg" alt="12 月 30 日图片 4" width="1170" height="2532" loading="lazy" decoding="async">
+
+<video controls playsinline preload="none" width="720" height="1088" poster="/thoughts/2026-W53/media/2026-12-30-video-01-poster.jpg" aria-label="12月30日分享视频 1">
+  <source src="/thoughts/2026-W53/media/2026-12-30-video-01.mp4?v=cb415cb1f18f" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W53/media/2026-12-30-video-01.mp4?v=cb415cb1f18f">打开视频</a>观看。
+</video>
+
+<video controls playsinline preload="none" width="1280" height="720" poster="/thoughts/2026-W53/media/2026-12-30-video-02-poster.jpg" aria-label="不同学历的父母看待孩子">
+  <source src="/thoughts/2026-W53/media/2026-12-30-video-02.mp4?v=2db6ef93588c" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W53/media/2026-12-30-video-02.mp4?v=2db6ef93588c">打开视频</a>观看。
+</video>
+
+<video controls playsinline preload="none" width="480" height="852" poster="/thoughts/2026-W53/media/2026-12-30-video-03-poster.jpg" aria-label="12月30日分享视频 3">
+  <source src="/thoughts/2026-W53/media/2026-12-30-video-03.mp4?v=506aef1734f2" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W53/media/2026-12-30-video-03.mp4?v=506aef1734f2">打开视频</a>观看。
+</video>
+
+<video controls playsinline preload="none" width="720" height="1280" poster="/thoughts/2026-W53/media/2026-12-30-video-04-poster.jpg" aria-label="12月30日分享视频 4">
+  <source src="/thoughts/2026-W53/media/2026-12-30-video-04.mp4?v=e758cda40392" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W53/media/2026-12-30-video-04.mp4?v=e758cda40392">打开视频</a>观看。
+</video>
+
+<video controls playsinline preload="none" width="720" height="1280" poster="/thoughts/2026-W53/media/2026-12-30-video-05-poster.jpg" aria-label="12月30日分享视频 5">
+  <source src="/thoughts/2026-W53/media/2026-12-30-video-05.mp4?v=415937edb2f3" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W53/media/2026-12-30-video-05.mp4?v=415937edb2f3">打开视频</a>观看。
+</video>
+
+<video controls playsinline preload="none" width="768" height="576" poster="/thoughts/2026-W53/media/2026-12-30-video-06-poster.jpg" aria-label="12月30日分享视频 6">
+  <source src="/thoughts/2026-W53/media/2026-12-30-video-06.mp4?v=e0abe2cb405c" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W53/media/2026-12-30-video-06.mp4?v=e0abe2cb405c">打开视频</a>观看。
+</video>
+
+<video controls playsinline preload="none" width="720" height="1280" poster="/thoughts/2026-W53/media/2026-12-30-video-07-poster.jpg" aria-label="12月30日分享视频 7">
+  <source src="/thoughts/2026-W53/media/2026-12-30-video-07.mp4?v=288b9d2c2760" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W53/media/2026-12-30-video-07.mp4?v=288b9d2c2760">打开视频</a>观看。
+</video>

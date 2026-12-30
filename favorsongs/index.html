@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 
 <head>
-  <link rel="modulepreload" href="playlist.bundle.js?v=081d8f2ca47d">
+  <link rel="modulepreload" href="playlist.bundle.js?v=8443d3d09ec5">
   <meta name="description" content="庞博约最爱的歌曲列表与播放器。">
   <link rel="canonical" href="https://pangboyue.com/favorsongs/">
   <link rel="icon" type="image/x-icon" href="../favicon.ico">
@@ -488,7 +488,7 @@
  .mobile-up-next {grid-area:2/1;align-self:start}
  .mobile-up-next,.system-volume {font-size:12px;color:#c6bba9}
  #mobile-deck audio {grid-column:1/-1;display:block;width:100%;height:36px}
- #mobile-deck .mobile-transport {grid-column:1/-1;justify-self:center;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(100%,300px);gap:6px;margin:2px 0 0}
+ #mobile-deck .mobile-transport {grid-column:1/-1;justify-self:center;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:min(100%,300px);gap:5px;margin:2px 0 0}
  #mobile-deck .mobile-transport button {padding:2px 6px;min-height:29px;white-space:nowrap;color:#ddd;background:#2a2a2d;border:1px solid #ffffff28;border-radius:5px;font:inherit;font-size:12px}
  #mobile-deck button[aria-pressed=true] {color:#ffe0ab;background:#55432c;border-color:#be9b64}
  #mobile-deck .mobile-volume {
@@ -547,6 +547,282 @@
   .playlist-consent p { margin-bottom: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .playlist-consent-allow { transition: none; } }
+
+/* 多设备同播浮层与桌面空态底栏（严格保持桌面与手机既有控制栏尺寸零变化） */
+.idle-bottom-controls {
+  display: none;
+}
+@media (min-width: 1001px) {
+  .vinyl-idle .idle-bottom-controls {
+    position: absolute;
+    bottom: 26px;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 8;
+    pointer-events: none;
+  }
+  .idle-transport-group {
+    box-sizing: border-box;
+    width: 314px;
+    height: 62px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(16, 16, 19, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    pointer-events: auto;
+  }
+  .idle-ctrl-btn {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: #a1a1aa;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .idle-ctrl-btn:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.08);
+    transform: scale(1.06);
+  }
+  .idle-ctrl-btn[aria-pressed="true"] {
+    color: #e8d0a4;
+    background: rgba(222, 191, 140, 0.16);
+    box-shadow: inset 0 0 0 1px rgba(222, 191, 140, 0.32);
+  }
+  .idle-ctrl-btn.play-pause {
+    width: 48px;
+    height: 48px;
+    border: 1.5px solid rgba(255, 255, 255, 0.3);
+    background: radial-gradient(circle at 50% 30%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04));
+    color: #fff;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.2);
+  }
+  .idle-ctrl-btn:focus-visible {
+    outline: 2px solid #e8d0a4;
+    outline-offset: 2px;
+  }
+  .idle-deck-volume {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-left: 12px;
+    padding: 0 12px;
+    height: 38px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 999px;
+    background: rgba(16, 16, 19, 0.78);
+    color: #aaa;
+    pointer-events: auto;
+  }
+  .idle-deck-volume input {
+    width: 72px;
+    height: 24px;
+    margin: 0;
+    accent-color: #d3b589;
+    cursor: pointer;
+  }
+}
+
+#mobile-deck .mobile-transport .sync-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  gap: 3px;
+}
+#mobile-deck .mobile-transport .sync-button svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.sync-live-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #6ee7b7;
+  box-shadow: 0 0 6px #34d399;
+}
+.sync-live-dot[hidden] {
+  display: none;
+}
+
+.multi-sync-popover {
+  position: fixed;
+  z-index: 65;
+  left: calc(var(--gutter, 32px) + (100vw - var(--gutter, 32px) - var(--stage-right, 374px)) / 2);
+  bottom: 98px;
+  transform: translateX(-50%);
+  width: min(332px, calc(100vw - 24px));
+  padding: 14px 15px 13px;
+  border-radius: 16px;
+  border: 1px solid rgba(214, 185, 136, 0.34);
+  background: rgba(18, 18, 22, 0.94);
+  color: #efece6;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.multi-sync-popover[hidden] {
+  display: none;
+}
+.multi-sync-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.multi-sync-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #f3e4c8;
+}
+.multi-sync-title svg {
+  width: 17px;
+  height: 17px;
+  color: #e8d0a4;
+  flex: none;
+}
+.multi-sync-close {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #9e9a92;
+  cursor: pointer;
+  font: inherit;
+}
+.multi-sync-close:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+.multi-sync-status {
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: #d5cfc4;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.multi-sync-status[data-active="true"] {
+  border-color: rgba(110, 231, 183, 0.28);
+  background: rgba(16, 185, 129, 0.09);
+  color: #e7f9f1;
+}
+.multi-sync-room-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+.multi-sync-room-row label {
+  color: #b4ada1;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.multi-sync-room-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #111114;
+  color: #f5efe4;
+  font: 600 13px/1 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+.multi-sync-room-input:focus {
+  outline: none;
+  border-color: #d6b988;
+}
+.multi-sync-btn-sm,
+.multi-sync-actions button,
+.multi-sync-unlock {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: #eae5dc;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.multi-sync-btn-sm:hover,
+.multi-sync-actions button:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+.multi-sync-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.multi-sync-actions .primary-toggle[data-active="true"] {
+  border-color: rgba(248, 113, 113, 0.38);
+  background: rgba(239, 68, 68, 0.15);
+  color: #fecaca;
+}
+.multi-sync-actions .primary-toggle[data-active="false"] {
+  border-color: rgba(214, 185, 136, 0.55);
+  background: rgba(214, 185, 136, 0.22);
+  color: #fff3db;
+}
+.multi-sync-unlock {
+  display: block;
+  width: 100%;
+  height: 34px;
+  margin-bottom: 9px;
+  border-color: rgba(110, 231, 183, 0.55);
+  background: rgba(16, 185, 129, 0.22);
+  color: #ecfdf5;
+  font-weight: 600;
+}
+.multi-sync-unlock[hidden] {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .multi-sync-popover {
+    left: 50%;
+    bottom: calc(146px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+  }
+}
   </style>
   <!-- songs:styles:end -->
 </head>
@@ -569,11 +845,27 @@
     </form>
 
   <div class="vinyl-stage" id="vinyl-stage">
-    <div class="vinyl-idle"><small>MY LISTENING ROOM</small><strong>把喜欢的歌，再听一遍。</strong><p>从右侧选一首，让旋律和歌词慢慢展开。</p></div>
+    <div class="vinyl-idle">
+      <small>MY LISTENING ROOM</small><strong>把喜欢的歌，再听一遍。</strong><p>从右侧选一首，让旋律和歌词慢慢展开。</p>
+      <div class="idle-bottom-controls">
+        <div class="idle-transport-group">
+          <button class="idle-ctrl-btn" id="idle-btn-prev" type="button" title="上一首歌曲" aria-label="上一首歌曲"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
+          <button class="idle-ctrl-btn play-pause" id="idle-btn-play" type="button" title="播放歌曲" aria-label="播放歌曲"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="margin-left:2px" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+          <button class="idle-ctrl-btn" id="idle-btn-next" type="button" title="下一首歌曲" aria-label="下一首歌曲"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+          <button class="idle-ctrl-btn shuffle-button" id="idle-btn-shuffle" type="button" title="随机播放" aria-label="随机播放" aria-pressed="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 18h3c4 0 6-12 10-12h4M16 21h5v-5M4 6h3c2 0 3 2 4 4m2 4c1 2 2 4 4 4h4"/></svg></button>
+          <button class="idle-ctrl-btn" id="idle-btn-repeat" type="button" title="单曲循环" aria-label="单曲循环" aria-pressed="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/><path d="M11 10l1-1v6m-1 0h2"/></svg></button>
+          <button class="idle-ctrl-btn sync-button" id="idle-sync-btn" type="button" title="多设备同播" aria-label="多设备同播" aria-pressed="false">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 11.5 12.8 9.1v8.5L2.6 20z"/><path d="M7.7 18.8v2.4M4.9 21.85l5.6-1.3"/><path d="M6.9 10.5V7.6l10.2-2.4v8.5l-4.3 1"/><path d="M11.2 6.6V4.1L21.4 1.7v8.5l-4.3 1"/></svg>
+            <span class="sync-live-dot" hidden></span>
+          </button>
+        </div>
+        <label class="idle-deck-volume"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12-1a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg><input type="range" min="0" max="1" step="0.01" value="1" aria-label="音量"></label>
+      </div>
+    </div>
   </div>
-  <section id="mobile-deck" aria-label="当前播放器" hidden>
-    <strong class="mobile-now"></strong>
-    <div class="mobile-up-next" aria-live="polite"></div>
+  <section id="mobile-deck" aria-label="当前播放器">
+    <strong class="mobile-now">未选择歌曲</strong>
+    <div class="mobile-up-next" aria-live="polite">点选歌曲或开启多设备同播</div>
     <input class="mobile-volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="音量">
     <span class="system-volume" hidden>用音量键调节</span>
     <audio controls preload="none"></audio>
@@ -582,6 +874,10 @@
       <button type="button" class="shuffle-button" aria-label="随机播放" aria-pressed="false">随机</button>
       <button type="button" data-mode="repeat" aria-label="单曲循环" aria-pressed="false">单曲</button>
       <button type="button" data-step="next" aria-label="下一首">下一首</button>
+      <button type="button" class="sync-button" id="mobile-sync-btn" aria-label="多设备同播" title="多设备同播" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 11.5 12.8 9.1v8.5L2.6 20z"/><path d="M7.7 18.8v2.4M4.9 21.85l5.6-1.3"/><path d="M6.9 10.5V7.6l10.2-2.4v8.5l-4.3 1"/><path d="M11.2 6.6V4.1L21.4 1.7v8.5l-4.3 1"/></svg>
+        <span class="sync-live-dot" hidden></span>
+      </button>
     </div>
     <button class="mobile-retry" type="button" hidden>重试播放</button>
   </section>
@@ -614,6 +910,27 @@
     <div class="alphabet-preview" aria-hidden="true" hidden></div>
   </nav>
 
+  <aside class="multi-sync-popover" id="multi-sync-popover" role="dialog" aria-modal="false" aria-labelledby="multi-sync-heading" hidden>
+    <div class="multi-sync-head">
+      <span class="multi-sync-title" id="multi-sync-heading">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 11.5 12.8 9.1v8.5L2.6 20z"/><path d="M7.7 18.8v2.4M4.9 21.85l5.6-1.3"/><path d="M6.9 10.5V7.6l10.2-2.4v8.5l-4.3 1"/><path d="M11.2 6.6V4.1L21.4 1.7v8.5l-4.3 1"/></svg>
+        多设备同播
+      </span>
+      <button class="multi-sync-close" id="multi-sync-close" type="button" aria-label="收起同播面板" title="收起面板（保持同播）">✕</button>
+    </div>
+    <p class="multi-sync-status" id="multi-sync-status" data-active="false" role="status" aria-live="polite">未开启 · 开启后手机与电脑同步播放同一首歌与同一秒</p>
+    <button class="multi-sync-unlock" id="multi-sync-unlock" type="button" hidden>▶ 点击此处授权音频并立即同步发声</button>
+    <div class="multi-sync-room-row">
+      <label for="multi-sync-room">频道码</label>
+      <input class="multi-sync-room-input" id="multi-sync-room" type="text" maxlength="12" value="1337" spellcheck="false" autocomplete="off" aria-label="同播频道码">
+      <button class="multi-sync-btn-sm" id="multi-sync-copy" type="button">复制链接</button>
+    </div>
+    <div class="multi-sync-actions">
+      <button id="multi-sync-push" type="button">以此设备为准</button>
+      <button class="primary-toggle" id="multi-sync-toggle" type="button" data-active="false">开启同播</button>
+    </div>
+  </aside>
+
   <aside class="playlist-consent" id="playlist-storage-consent" role="dialog" aria-modal="false" aria-labelledby="playlist-consent-title" aria-describedby="playlist-consent-description" hidden>
     <button class="playlist-consent-dismiss" id="dismiss-playlist-storage" type="button" aria-label="暂不存储" title="暂不存储">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
@@ -631,7 +948,7 @@
     <button class="playlist-consent-allow" id="allow-playlist-storage" type="button">允许存储</button>
   </aside>
 
-  <script type="module" src="playlist.bundle.js?v=081d8f2ca47d"></script>
+  <script type="module" src="playlist.bundle.js?v=8443d3d09ec5"></script>
 </body>
 
 </html>

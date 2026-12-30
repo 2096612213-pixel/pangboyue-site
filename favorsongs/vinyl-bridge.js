@@ -113,6 +113,53 @@
     updateSystemPositionState();
   }
 
+  function seekTrackSilent(seconds, resume = true) {
+    if (!selected || !Number.isFinite(Number(seconds))) return;
+    const dur = (Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : (typeof duration === 'number' && duration > 0 ? duration : 0));
+    if (!audioEl.getAttribute('src') || dur <= 0) {
+      seekTrackTo(seconds);
+      return;
+    }
+    const target = Math.max(0, Math.min(dur - 0.05, Number(seconds)));
+    if (transport.state === 'playing' && !transport.busy && resume) {
+      transport.managedSeek = true;
+      transport.resumeTime = target;
+      try { audioEl.currentTime = target; } catch {}
+      if (typeof syncFromMedia === 'function') syncFromMedia();
+      updateSystemPositionState();
+      return;
+    }
+    seekTrackTo(target);
+  }
+
+  function setPlaybackRate(rate = 1) {
+    const clean = Number.isFinite(rate) ? Math.max(0.92, Math.min(1.08, rate)) : 1;
+    try {
+      if ('preservesPitch' in audioEl) audioEl.preservesPitch = true;
+      if ('webkitPreservesPitch' in audioEl) audioEl.webkitPreservesPitch = true;
+      if (Math.abs((audioEl.playbackRate || 1) - clean) > 0.0004) audioEl.playbackRate = clean;
+    } catch {}
+  }
+
+  function getSnapshot() {
+    const dur = (Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : (typeof duration === 'number' && duration > 0 ? duration : 0));
+    const playing = Boolean(selected && (loading
+      ? shouldPlay
+      : (transport.intent || !audioEl.paused || ['playing','preparing','spinningUp','movingArm','loweringStylus'].includes(transport.state))));
+    const audible = Boolean(selected && !loading && transport.state === 'playing' && !audioEl.paused && !transport.busy);
+    const pos = !selected ? 0 : audioEl.ended ? 0 : (transport.busy && Number.isFinite(transport.resumeTime) ? transport.resumeTime : (audioEl.currentTime || 0));
+    return {
+      file: selected?.file || null,
+      playing,
+      audible,
+      busy: Boolean(transport.busy),
+      loading,
+      currentTime: Number.isFinite(pos) ? pos : 0,
+      duration: Number.isFinite(dur) ? dur : 0,
+      repeatOne: audioEl.dataset?.repeatOne === 'true',
+    };
+  }
+
   function seekTrackBy(deltaSeconds) {
     if (!selected || !Number.isFinite(Number(deltaSeconds))) return;
     const base = transport.busy && Number.isFinite(transport.resumeTime) ? transport.resumeTime : (audioEl.currentTime || 0);
@@ -217,6 +264,7 @@
     const [title, ...artists] = song.title.split('—');
     const artist = artists.join('—').trim();
     loading = true; shouldPlay = autoplay; currentAudioFile = null; isDemoMode = false;
+    setPlaybackRate(1);
     bindSystemMediaControls();
     updateTrackLabels(title.trim(), artist); updateAlbumCover(null);
     updateSystemMetadata({title: title.trim(), artist});
@@ -276,6 +324,12 @@
       saveCurrentPreferences = () => savePosition(true);
       audioEl.addEventListener('timeupdate', () => savePosition(false), {signal});
       for (const type of ['pause','seeked','ended']) audioEl.addEventListener(type, () => savePosition(true), {signal});
+      audioEl.addEventListener('seeked', () => {
+        if (valid() && !transport.priming && pendingPosition <= 0) {
+          const pos = transport.busy && Number.isFinite(transport.resumeTime) ? transport.resumeTime : (audioEl.currentTime || 0);
+          window.dispatchEvent(new CustomEvent('playlistseeked', {detail: {file: song.file, position: pos}}));
+        }
+      }, {signal});
       for (const type of ['loadedmetadata','play','playing']) {
         audioEl.addEventListener(type, () => bindSystemMediaControls(), {signal});
       }
@@ -501,8 +555,19 @@
     if (selected) selected = {...selected, repeatOne: enabled};
     window.dispatchEvent(new CustomEvent('playlistpreferences', {detail: {file:selected?.file ?? null, repeatOne:enabled}}));
   });
+  const syncBtn = document.getElementById('btn-multi-sync');
+  syncBtn?.addEventListener('click', () => {
+    ensureMediaConnection().catch(() => {});
+    window.dispatchEvent(new CustomEvent('playlistmultisync', {detail: 'toggle'}));
+  });
+  function setMultiSync({active = false, devices = 1} = {}) {
+    syncBtn?.setAttribute('aria-pressed', String(Boolean(active)));
+    if (syncBtn) syncBtn.title = active ? `多设备同播已开启（${devices} 台设备）` : '多设备同播';
+    const dot = document.getElementById('deck-sync-dot');
+    if (dot) dot.hidden = !(active && devices >= 2);
+  }
   window.addEventListener('pagehide', () => saveCurrentPreferences());
-  window.vinylPlayer = {select, play: playTrack, toggle, pause, seekTo: seekTrackTo, seekBy: seekTrackBy, setShuffle(value) { document.getElementById('btn-shuffle').setAttribute('aria-pressed', String(Boolean(value))); }, setRepeatOne, save: () => saveCurrentPreferences(), destroy() {selected=null; clearSystemMediaControls(); clearCurrentTrack(); currentAudioFile=null; updateAlbumCover(null);}};
+  window.vinylPlayer = {select, play: playTrack, toggle, pause, seekTo: seekTrackTo, seekSilent: seekTrackSilent, seekBy: seekTrackBy, setPlaybackRate, getSnapshot, setMultiSync, unlock: () => ensureMediaConnection().catch(() => {}), setShuffle(value) { document.getElementById('btn-shuffle').setAttribute('aria-pressed', String(Boolean(value))); }, setRepeatOne, save: () => saveCurrentPreferences(), destroy() {selected=null; clearSystemMediaControls(); clearCurrentTrack(); currentAudioFile=null; updateAlbumCover(null);}};
   updateTrackLabels('最爱的歌曲', '选择一首，开始听');
   statusLine('从右侧选择一首歌'); setLyricsStatus('');
 })();

@@ -2,6 +2,7 @@
 import { songs as addedSongs } from './songs.js';
 import {normalizeSearch, createSongSearch} from './search.js';
 import {createPlaylistPreferences} from './preferences.js';
+import {createMultiDeviceSync} from './multi-sync.js';
 let songs = [...addedSongs];
 let preferenceStorage;
 try { preferenceStorage = localStorage; } catch {}
@@ -102,6 +103,7 @@ let selectionRevision = 0;
 let desktopState = 'idle';
 let currentCard = null;
 let mobileRepeat = preferences.get().repeatOne;
+let multiSync = null;
 
 // A round uses stable source filenames, independent of display order.
 class ShuffleQueue {
@@ -123,6 +125,7 @@ let shuffleEnabled = false;
 function updateShuffleButtons() { document.querySelectorAll('.shuffle-button').forEach(b=>b.setAttribute('aria-pressed', String(shuffleEnabled))); desktopPlayer?.setShuffle?.(shuffleEnabled); }
 function setRepeatOneState(enabled) {
   mobileRepeat = Boolean(enabled);
+  document.querySelector('#idle-btn-repeat')?.setAttribute('aria-pressed', String(mobileRepeat));
   desktopPlayer?.setRepeatOne?.(mobileRepeat);
   refreshMobileControls();
 }
@@ -172,7 +175,9 @@ function rememberDesktopPreferences(detail) {
   if (detail.file !== null && Number.isFinite(detail.position)) patch.position = detail.position;
   preferences.update(patch);
   mobileRepeat = preferences.get().repeatOne;
+  document.querySelector('#idle-btn-repeat')?.setAttribute('aria-pressed', String(mobileRepeat));
   refreshMobileControls();
+  if (typeof detail.repeatOne === 'boolean') multiSync?.notifyLocalAction('repeat');
 }
 function flushPreferences() {
   preferences.update({query: document.querySelector('#song-query').value, sort: sortMode});
@@ -195,6 +200,7 @@ function updateDesktopState({file, state, message, resetMedia}) {
     button.setAttribute('aria-pressed', String(playing));
     button.title = message || button.getAttribute('aria-label');
   }
+  if (state === 'playing' || state === 'paused') multiSync?.notifyLocalAction('state');
 }
 function releaseDesktopAudio() {
   window.__favoriteVinylAudioContext?.close().catch(() => {});
@@ -222,12 +228,12 @@ function unlockDesktopAudio() {
     window.__favoriteVinylAudioContext.resume().catch(() => {});
   } catch { /* The player's controls expose a retry if audio is unavailable. */ }
 }
-async function selectDesktopSong(song, {restore = false, navigation = false} = {}) {
-  if (!restore && !navigation) shuffle.choose(song.file);
+async function selectDesktopSong(song, {restore = false, navigation = false, fromSync = false} = {}) {
+  if (!restore && !navigation && !fromSync) shuffle.choose(song.file);
   rememberSelection(song);
-  if (!restore && !desktopPlayer) unlockDesktopAudio();
+  if (!restore && !desktopPlayer && !fromSync) unlockDesktopAudio();
   // Start buffering the selected audio while the renderer is downloading.
-  if (!desktopPlayer && !restore) {
+  if (!desktopPlayer && !restore && window.__favoriteVinylAudio) {
     const audio = window.__favoriteVinylAudio;
     delete audio.dataset.vinylWarm;
     const url = new URL(audioPath(song), location.href).href;
@@ -243,21 +249,29 @@ async function selectDesktopSong(song, {restore = false, navigation = false} = {
   document.body.classList.add('vinyl-selected');
   cancelAnimationFrame(searchScrollFrame); letterNavigation = null;
   render();
+  if (!restore && !fromSync) multiSync?.notifyLocalAction('track-manual');
   try {
     if (desktopPlayer) { desktopPlayer.select(playbackSong(song), {autoplay: !restore}); return; }
-    desktopModule ||= import('./vinyl-desktop.js?v=dc12775eedd8');
+    desktopModule ||= import('./vinyl-desktop.js?v=eeb6cbd18e28');
     let loadTimer;
     const {createVinylPlayer} = await Promise.race([desktopModule, new Promise((_, reject) => {
       loadTimer = setTimeout(() => reject(Error('播放器加载超时，请重试')), 30000);
     })]).finally(() => clearTimeout(loadTimer));
     if (revision !== selectionRevision || flowLayout.matches) return;
-    desktopPlayer ||= createVinylPlayer({onState:updateDesktopState, onPreferences:rememberDesktopPreferences, onNavigate:direction => {
-      if (direction === 'shuffle') toggleShuffle();
-      else if (direction === 'ended') navigateTrack(1, true);
-      else navigateTrack(direction);
-    }});
+    desktopPlayer ||= createVinylPlayer({
+      onState: updateDesktopState,
+      onPreferences: rememberDesktopPreferences,
+      onMultiSync: () => handleSyncBarButtonClick(),
+      onSeeked: () => multiSync?.notifyLocalAction('seek'),
+      onNavigate: direction => {
+        if (direction === 'shuffle') toggleShuffle();
+        else if (direction === 'ended') navigateTrack(1, true);
+        else navigateTrack(direction);
+      },
+    });
     desktopPlayer.setShuffle(shuffleEnabled);
     desktopPlayer.setRepeatOne(mobileRepeat);
+    if (multiSync) desktopPlayer.setMultiSync({active: multiSync.isActive(), devices: 1});
     desktopPlayer.select(playbackSong(song), {autoplay: !restore});
   } catch (error) {
     desktopModule = null;
@@ -277,7 +291,8 @@ flowLayout.addEventListener('change', () => {
   ++mobileRequest;
   pendingSeek = 0;
   media.pause(); media.removeAttribute('src'); media.load();
-  dock.hidden = true;
+  nowLabel.textContent = '未选择歌曲';
+  nextLabel.textContent = '点选歌曲或开启多设备同播';
   desktopPlayer?.save();
   selectionRevision++;
   desktopPlayer?.destroy(); desktopPlayer = null;
@@ -327,8 +342,9 @@ const isiOS = /iP(ad|hone|od)/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 function refreshMobileControls() {
-  if (!mobileSong) return;
   repeatButton.setAttribute('aria-pressed', String(mobileRepeat));
+  document.querySelector('#idle-btn-repeat')?.setAttribute('aria-pressed', String(mobileRepeat));
+  if (!mobileSong) return;
   media.loop = mobileRepeat;
   const id = shuffleEnabled ? shuffle.peek(mobileSong.file) : null;
   const next = mobileRepeat ? mobileSong : shuffleEnabled
@@ -422,26 +438,34 @@ function startMobileWatchdog() {
 }
 
 function playMobile() {
+  if (!mobileSong) return Promise.resolve(false);
   const request = ++mobileRequest;
+  delete media.dataset.syncWarm;
   if (volumeContext && volumeContext.state !== 'running' && volumeContext.state !== 'closed') volumeContext.resume().catch(() => {});
-  const playing = media.play();
+  let playing;
+  try { playing = media.play(); } catch (err) { playing = Promise.reject(err); }
   bindMobileMediaSession();
   startMobileWatchdog();
-  Promise.resolve(playing).then(() => {
+  return Promise.resolve(playing).then(() => {
     if (request === mobileRequest) bindMobileMediaSession();
+    return true;
   }).catch(error => {
-    if (request === mobileRequest && error.name !== 'AbortError') retryButton.hidden = false;
+    if (request === mobileRequest && error?.name !== 'AbortError') retryButton.hidden = false;
+    return error?.name === 'AbortError';
   });
 }
 function loadMobileSource(position, autoplay, retry = 0) {
   ++mobileRequest;
+  delete media.dataset.syncWarm;
   if (!retry) mobileStallRetries = 0;
   pendingSeek = position;
   retryButton.hidden = true;
+  try { media.playbackRate = 1; } catch {}
   media.preload = autoplay ? 'auto' : 'none';
   const base = audioPath(mobileSong);
   media.src = retry ? `${base}${base.includes('?') ? '&' : '?'}retry=${retry}` : base;
-  if (autoplay) playMobile();
+  if (autoplay) return playMobile();
+  return Promise.resolve(true);
 }
 function updateMobilePositionState() {
   if (!mobileSong || !('mediaSession' in navigator)) return;
@@ -460,11 +484,15 @@ function seekMobileTo(seconds) {
   media.currentTime = Math.max(0, Math.min(media.duration, Number(seconds)));
   updateMobilePositionState();
 }
-function selectMobileSong(song, autoplay = true) {
+function selectMobileSong(song, autoplay = true, {fromSync = false, startPosition = null} = {}) {
   if (mobileSong === song) {
-    if (autoplay && media.error) loadMobileSource(pendingSeek || media.currentTime || 0, true);
-    else if (autoplay) playMobile();
-    return;
+    if (Number.isFinite(startPosition) && startPosition >= 0) {
+      if (!media.getAttribute('src') || media.error) return loadMobileSource(startPosition, autoplay);
+      seekMobileTo(startPosition);
+    }
+    if (autoplay && media.error) return loadMobileSource(pendingSeek || media.currentTime || 0, true);
+    if (autoplay) return playMobile();
+    return Promise.resolve(true);
   }
   saveMobilePosition(true);
   const old = mobileSong && cards.get(activeIndex);
@@ -478,7 +506,8 @@ function selectMobileSong(song, autoplay = true) {
   }
   mobileSong = song;
   rememberSelection(song);
-  shuffle.choose(song.file);
+  if (Number.isFinite(startPosition) && startPosition >= 0) preferences.update({position: startPosition});
+  if (!fromSync) shuffle.choose(song.file);
   activeIndex = songs.indexOf(song);
   cards.get(activeIndex)?.classList.add('is-playing-row');
   nowLabel.textContent = song.title;
@@ -489,7 +518,9 @@ function selectMobileSong(song, autoplay = true) {
     preferences.update({repeatOne:false});
   }
   refreshMobileControls();
-  loadMobileSource(preferences.get().position, autoplay);
+  const initialPos = Number.isFinite(startPosition) && startPosition >= 0 ? startPosition : preferences.get().position;
+  const playResult = loadMobileSource(initialPos, autoplay);
+  if (autoplay && !fromSync) multiSync?.notifyLocalAction('track-manual');
   bindMobileMediaSession();
   if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
     const [title, ...artist] = song.title.split('—');
@@ -513,8 +544,10 @@ function selectMobileSong(song, autoplay = true) {
       })
       .catch(() => {});
   }
+  return playResult;
 }
 media.addEventListener('loadedmetadata', () => {
+  if (!mobileSong || media.dataset.syncWarm === 'true') return;
   if (pendingSeek && Number.isFinite(media.duration))
     media.currentTime = Math.min(pendingSeek, Math.max(0, media.duration - .1));
   pendingSeek = 0;
@@ -523,14 +556,25 @@ media.addEventListener('loadedmetadata', () => {
 });
 media.addEventListener('durationchange', updateMobilePositionState);
 media.addEventListener('ratechange', updateMobilePositionState);
-media.addEventListener('timeupdate', () => { saveMobilePosition(false); updateMobilePositionState(); });
-media.addEventListener('seeked', () => { saveMobilePosition(true); updateMobilePositionState(); });
+media.addEventListener('timeupdate', () => {
+  if (!mobileSong || media.dataset.syncWarm === 'true') return;
+  saveMobilePosition(false); updateMobilePositionState();
+  multiSync?.notifyLocalAction('timeupdate');
+});
+media.addEventListener('seeked', () => {
+  if (!mobileSong || media.dataset.syncWarm === 'true') return;
+  saveMobilePosition(true); updateMobilePositionState();
+  if (!pendingSeek) multiSync?.notifyLocalAction('seek');
+});
 media.addEventListener('pause', () => {
+  if (!mobileSong || media.dataset.syncWarm === 'true') return;
   stopMobileWatchdog();
   saveMobilePosition(true); syncMobileRow(); updateMobilePositionState();
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'paused'; } catch {}
+  if (!media.ended) multiSync?.notifyLocalAction('state');
 });
 media.addEventListener('play', () => {
+  if (!mobileSong || media.dataset.syncWarm === 'true') return;
   if (volumeContext && volumeContext.state !== 'running' && volumeContext.state !== 'closed') volumeContext.resume().catch(() => {});
   startMobileWatchdog();
   syncMobileRow();
@@ -538,6 +582,7 @@ media.addEventListener('play', () => {
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'playing'; } catch {}
 });
 media.addEventListener('playing', () => {
+  if (!mobileSong || media.dataset.syncWarm === 'true') return;
   retryButton.hidden = true;
   mobileLastAdvance = performance.now();
   startMobileWatchdog();
@@ -545,6 +590,7 @@ media.addEventListener('playing', () => {
   bindMobileMediaSession();
   updateMobilePositionState();
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'playing'; } catch {}
+  multiSync?.notifyLocalAction('state');
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && mobileSong && !media.paused && volumeContext && volumeContext.state !== 'running' && volumeContext.state !== 'closed') {
@@ -565,10 +611,29 @@ repeatButton.addEventListener('click', () => {
   preferences.update(mobileRepeat ? {repeatOne: true, shuffle: false} : {repeatOne: false});
   desktopPlayer?.setRepeatOne?.(mobileRepeat);
   refreshMobileControls();
+  multiSync?.notifyLocalAction('repeat');
 });
 dock.querySelector('.shuffle-button').addEventListener('click', toggleShuffle);
-dock.querySelector('[data-step="previous"]').addEventListener('click', () => navigateTrack(-1));
-dock.querySelector('[data-step="next"]').addEventListener('click', () => navigateTrack(1));
+dock.querySelector('[data-step="previous"]').addEventListener('click', () => {
+  if (!mobileSong && songs.length) selectMobileSong(songs[0]);
+  else navigateTrack(-1);
+});
+dock.querySelector('[data-step="next"]').addEventListener('click', () => {
+  if (!mobileSong && songs.length) selectMobileSong(songs[0]);
+  else navigateTrack(1);
+});
+document.querySelector('#idle-btn-shuffle')?.addEventListener('click', toggleShuffle);
+document.querySelector('#idle-btn-repeat')?.addEventListener('click', () => repeatButton.click());
+for (const [id, dir] of [['#idle-btn-prev', -1], ['#idle-btn-play', 0], ['#idle-btn-next', 1]]) {
+  document.querySelector(id)?.addEventListener('click', () => {
+    if (activeIndex >= 0) {
+      if (dir === 0) selectDesktopSong(songs[activeIndex]);
+      else navigateTrack(dir);
+    } else if (songs.length) {
+      selectDesktopSong(songs[0]);
+    }
+  });
+}
 
 function applyMobileVolume() {
   const level = Number(volumeControl.value);
@@ -1119,6 +1184,7 @@ consentPanel.hidden = preferences.hasConsent();
 document.querySelector('#allow-playlist-storage').addEventListener('click', () => {
   if (activeIndex >= 0) flushPreferences();
   preferences.allowStorage();
+  multiSync?.persistRoomIfConsented?.();
   consentPanel.hidden = true;
   applyStoredPreferences();
 });
@@ -1175,3 +1241,272 @@ addEventListener('keydown', event => {
 });
 
 applyStoredPreferences();
+
+// ================= 多设备同播接入与浮层交互 =================
+const SILENT_UNLOCK_WAV = 'data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
+
+function unlockActiveDeviceAudio() {
+  if (flowLayout.matches) {
+    if (volumeContext && volumeContext.state !== 'running' && volumeContext.state !== 'closed') {
+      volumeContext.resume().catch(() => {});
+    }
+    if (!mobileSong && !media.getAttribute('src')) {
+      media.dataset.syncWarm = 'true';
+      media.src = SILENT_UNLOCK_WAV;
+      Promise.resolve(media.play()).then(() => {
+        if (media.dataset.syncWarm === 'true') {
+          delete media.dataset.syncWarm;
+          media.pause();
+          media.removeAttribute('src');
+          media.load();
+        }
+      }).catch(() => {
+        delete media.dataset.syncWarm;
+      });
+    }
+  } else {
+    unlockDesktopAudio();
+    desktopPlayer?.unlock?.();
+  }
+}
+
+const syncPopover = document.querySelector('#multi-sync-popover');
+const syncStatusEl = document.querySelector('#multi-sync-status');
+const syncUnlockBtn = document.querySelector('#multi-sync-unlock');
+const syncRoomInput = document.querySelector('#multi-sync-room');
+const syncCopyBtn = document.querySelector('#multi-sync-copy');
+const syncPushBtn = document.querySelector('#multi-sync-push');
+const syncToggleBtn = document.querySelector('#multi-sync-toggle');
+const syncCloseBtn = document.querySelector('#multi-sync-close');
+
+multiSync = createMultiDeviceSync({
+  hasSong: file => additionOrder.has(file),
+  hasStorageConsent: () => preferences.hasConsent(),
+  unlockAudio: unlockActiveDeviceAudio,
+  getSnapshot() {
+    if (flowLayout.matches) {
+      const playing = Boolean(mobileSong && !media.paused && !media.ended && media.dataset.syncWarm !== 'true');
+      const audible = Boolean(playing && !media.seeking && media.readyState >= 2);
+      const pos = !mobileSong ? 0 : pendingSeek > 0 ? pendingSeek : media.ended ? 0 : (media.currentTime || 0);
+      const dur = Number.isFinite(media.duration) && media.duration > 0 ? media.duration : 0;
+      return {
+        file: mobileSong?.file || null,
+        playing,
+        audible,
+        busy: Boolean(media.seeking || pendingSeek > 0),
+        loading: Boolean(playing && media.readyState < 2),
+        currentTime: Number.isFinite(pos) ? pos : 0,
+        duration: dur,
+        repeatOne: mobileRepeat,
+      };
+    }
+    if (desktopPlayer) return desktopPlayer.getSnapshot();
+    return {
+      file: songs[activeIndex]?.file || null,
+      playing: false,
+      audible: false,
+      busy: false,
+      loading: desktopState === 'loading',
+      currentTime: preferences.get().position || 0,
+      duration: 0,
+      repeatOne: mobileRepeat,
+    };
+  },
+  setPlaybackRate(rate) {
+    if (flowLayout.matches) {
+      try {
+        if ('preservesPitch' in media) media.preservesPitch = true;
+        if ('webkitPreservesPitch' in media) media.webkitPreservesPitch = true;
+        const clean = Number.isFinite(rate) ? Math.max(0.92, Math.min(1.08, rate)) : 1;
+        if (Math.abs((media.playbackRate || 1) - clean) > 0.0004) media.playbackRate = clean;
+      } catch {}
+    } else {
+      desktopPlayer?.setPlaybackRate?.(rate);
+    }
+  },
+  setRepeatOne(enabled) {
+    const next = Boolean(enabled);
+    if (mobileRepeat === next) return;
+    mobileRepeat = next;
+    if (mobileRepeat && shuffleEnabled) {
+      shuffleEnabled = false;
+      shuffle.enabled = false;
+      updateShuffleButtons();
+    }
+    preferences.update(mobileRepeat ? {repeatOne: true, shuffle: false} : {repeatOne: false});
+    setRepeatOneState(mobileRepeat);
+  },
+  pause() {
+    if (flowLayout.matches) {
+      if (mobileSong && !media.paused) media.pause();
+    } else {
+      desktopPlayer?.pause?.();
+    }
+  },
+  seek(seconds, resume = true, silent = true) {
+    if (flowLayout.matches) {
+      seekMobileTo(seconds);
+      if (resume && media.paused) playMobile();
+    } else if (desktopPlayer) {
+      if (silent) desktopPlayer.seekSilent(seconds, resume);
+      else desktopPlayer.seekTo(seconds);
+    }
+  },
+  playAt(seconds) {
+    if (flowLayout.matches) {
+      if (!mobileSong) return Promise.resolve(false);
+      if (!media.getAttribute('src')) return loadMobileSource(Math.max(0, seconds), true);
+      if (Math.abs((media.currentTime || 0) - seconds) > 0.35) seekMobileTo(seconds);
+      return playMobile();
+    }
+    if (desktopPlayer) {
+      const snap = desktopPlayer.getSnapshot();
+      if (Math.abs((snap.currentTime || 0) - seconds) > 0.45) desktopPlayer.seekTo(seconds + 0.9);
+      desktopPlayer.play();
+      return Promise.resolve(true);
+    }
+    if (activeIndex >= 0) {
+      preferences.update({position: Math.max(0, seconds + 1.1)});
+      selectDesktopSong(songs[activeIndex], {navigation: true, fromSync: true});
+    }
+    return Promise.resolve(true);
+  },
+  applyRemote({file, playing, position, repeatOne, forceSeek}) {
+    const songIndex = additionOrder.get(file);
+    const song = songIndex !== undefined ? addedSongs[songIndex] : null;
+    if (!song) return Promise.resolve(true);
+
+    if (Boolean(repeatOne) !== mobileRepeat) {
+      mobileRepeat = Boolean(repeatOne);
+      if (mobileRepeat && shuffleEnabled) {
+        shuffleEnabled = false;
+        shuffle.enabled = false;
+        updateShuffleButtons();
+      }
+      preferences.update(mobileRepeat ? {repeatOne: true, shuffle: false} : {repeatOne: false});
+      setRepeatOneState(mobileRepeat);
+    }
+
+    if (flowLayout.matches) {
+      if (mobileSong?.file !== song.file) {
+        return selectMobileSong(song, playing, {fromSync: true, startPosition: Math.max(0, position)});
+      }
+      if (forceSeek && Math.abs((pendingSeek || media.currentTime || 0) - position) > 0.4) {
+        if (!media.getAttribute('src')) return loadMobileSource(Math.max(0, position), playing);
+        seekMobileTo(position);
+      }
+      if (playing && media.paused) return playMobile();
+      if (!playing && !media.paused) media.pause();
+      return Promise.resolve(true);
+    }
+
+    // 桌面黑胶模式：首次落针预补偿约 1.1s 唱臂下降时间，落针后由 PLL 锁相环追至 <25ms
+    const coldStart = !desktopPlayer || songs[activeIndex]?.file !== song.file;
+    const leadPos = Math.max(0, playing && coldStart ? position + 1.1 : position);
+    if (coldStart) {
+      preferences.update({file: song.file, position: leadPos});
+      selectDesktopSong(song, {restore: !playing, navigation: true, fromSync: true});
+      return Promise.resolve(true);
+    }
+    const snap = desktopPlayer.getSnapshot();
+    if (forceSeek && Math.abs((snap.currentTime || 0) - position) > 0.45) {
+      const delta = Math.abs((snap.currentTime || 0) - position);
+      if (playing && snap.audible && delta <= 5.5) desktopPlayer.seekSilent(position, true);
+      else desktopPlayer.seekTo(playing ? position + 0.85 : position);
+    }
+    if (playing && !snap.playing) desktopPlayer.play();
+    else if (!playing && snap.playing) desktopPlayer.pause();
+    return Promise.resolve(true);
+  },
+  onStatusChange({active, room, wsConnected, devices, driftMs, needsAudioUnlock, roomState}) {
+    document.querySelectorAll('.sync-button').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(active));
+      const dot = btn.querySelector('.sync-live-dot');
+      if (dot) dot.hidden = !(active && devices >= 2);
+    });
+    desktopPlayer?.setMultiSync?.({active, devices});
+    if (syncRoomInput && document.activeElement !== syncRoomInput) syncRoomInput.value = room;
+    if (syncToggleBtn) {
+      syncToggleBtn.dataset.active = String(active);
+      syncToggleBtn.textContent = active ? '停止同播' : '开启同播';
+    }
+    if (syncUnlockBtn) syncUnlockBtn.hidden = !(active && needsAudioUnlock);
+    if (syncStatusEl) {
+      syncStatusEl.dataset.active = String(active);
+      if (!active) {
+        syncStatusEl.textContent = '未开启 · 开启后手机与电脑同步播放同一首歌与同一秒';
+      } else {
+        const songTitle = roomState?.file && additionOrder.has(roomState.file)
+          ? addedSongs[additionOrder.get(roomState.file)].title.split('—')[0].trim()
+          : '';
+        const linkTag = wsConnected ? '实时通道已连' : '局域/同源同步中';
+        const peerTag = devices >= 2 ? `${devices} 台设备在线` : '等待另一台设备点开同播…';
+        const driftTag = devices >= 2 && roomState?.playing ? ` · 误差 ${Math.abs(driftMs)}ms` : '';
+        const trackTag = songTitle ? ` · 《${songTitle}》` : '';
+        syncStatusEl.textContent = `${peerTag}（${linkTag}${driftTag}）${trackTag}`;
+      }
+    }
+  },
+});
+
+function handleSyncBarButtonClick() {
+  if (!multiSync.isActive()) {
+    multiSync.enable({userGesture: true});
+    if (syncPopover) syncPopover.hidden = false;
+    return;
+  }
+  if (syncPopover?.hidden) {
+    multiSync.unlockAndJoin();
+    syncPopover.hidden = false;
+  } else {
+    multiSync.disable();
+    if (syncPopover) syncPopover.hidden = true;
+  }
+}
+
+document.querySelector('#mobile-sync-btn')?.addEventListener('click', handleSyncBarButtonClick);
+document.querySelector('#idle-sync-btn')?.addEventListener('click', handleSyncBarButtonClick);
+syncCloseBtn?.addEventListener('click', () => { syncPopover.hidden = true; });
+syncUnlockBtn?.addEventListener('click', () => multiSync.unlockAndJoin());
+syncToggleBtn?.addEventListener('click', () => {
+  const nowActive = multiSync.toggle({userGesture: true});
+  if (!nowActive && syncPopover) syncPopover.hidden = true;
+});
+syncPushBtn?.addEventListener('click', () => {
+  const pushed = multiSync.pushLocalNow({userGesture: true});
+  if (!pushed && syncStatusEl) {
+    syncStatusEl.textContent = '请先在本机点选一首歌曲，再推送到其他设备';
+  }
+});
+syncRoomInput?.addEventListener('change', () => {
+  syncRoomInput.value = multiSync.setRoom(syncRoomInput.value, {userGesture: true});
+});
+syncRoomInput?.addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    syncRoomInput.value = multiSync.setRoom(syncRoomInput.value, {userGesture: true});
+    syncRoomInput.blur();
+  }
+});
+syncCopyBtn?.addEventListener('click', async () => {
+  multiSync.setRoom(syncRoomInput.value, {userGesture: true});
+  const link = multiSync.shareUrl();
+  try {
+    await navigator.clipboard.writeText(link);
+    syncCopyBtn.textContent = '已复制';
+    setTimeout(() => { syncCopyBtn.textContent = '复制链接'; }, 1600);
+  } catch {
+    syncRoomInput.value = multiSync.getRoom();
+    syncCopyBtn.textContent = '频道 ' + multiSync.getRoom();
+    setTimeout(() => { syncCopyBtn.textContent = '复制链接'; }, 1600);
+  }
+});
+document.addEventListener('pointerdown', event => {
+  if (!syncPopover || syncPopover.hidden) return;
+  if (syncPopover.contains(event.target) || event.target.closest?.('.sync-button')) return;
+  syncPopover.hidden = true;
+});
+if (multiSync.hasAutoUrlRoom()) {
+  multiSync.enable({userGesture: false});
+  if (syncPopover) syncPopover.hidden = false;
+}
