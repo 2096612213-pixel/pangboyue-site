@@ -329,3 +329,10 @@ no 既然选了外院的 就是要选工科考的难的 有区分度的 考高�
   <source src="/thoughts/2026-W53/media/2026-12-30-video-07.mp4?v=288b9d2c2760" type="video/mp4">
   你的浏览器不支持视频播放，可<a href="/thoughts/2026-W53/media/2026-12-30-video-07.mp4?v=288b9d2c2760">打开视频</a>观看。
 </video>
+
+
+
+
+
+
+
