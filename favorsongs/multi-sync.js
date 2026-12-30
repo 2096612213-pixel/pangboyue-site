@@ -3,11 +3,12 @@
 // 2. 元数据就绪实时重算目标点：消除 5G 加载原音质音频首包耗时（0.5~2s）造成的起步落后；
 // 3. 单步迟滞锁相环（Hysteresis PLL）：严禁高频反复改写 iOS AVPlayer 的 playbackRate 或周期心跳强行 seek，一次平滑贴合进 20ms 后完全放手原生硬件解码。
 
-const SYNC_CODE_VERSION = 'sync-20261230-4';
+const SYNC_CODE_VERSION = 'sync-20261230-5';
 const IS_IOS_OR_MOBILE = typeof navigator !== 'undefined' && (
   /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent || '') ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 );
+const MAX_SEEK_COMP_SEC = IS_IOS_OR_MOBILE ? 0.35 : 0.15;
 const SYNC_ROOM_KEY = 'favorite-playlist-sync-room-v1';
 const SYNC_LOG_STORAGE_KEY = 'favorite-playlist-sync-diag-log-v1';
 const MAX_LOG_ENTRIES = 500;
@@ -271,7 +272,7 @@ export function createMultiDeviceSync(adapter) {
   let lastRateChangeAt = -Infinity;
   let lastHardSeekAt = -Infinity;
   let lastTrackSwitchAt = -Infinity;
-  let seekCompSec = IS_IOS_OR_MOBILE ? 0.14 : 0.06;
+  let seekCompSec = IS_IOS_OR_MOBILE ? 0.12 : 0.025;
   let awaitingPlayingAfterSeek = false;
   let seekPlayingAtPerf = 0;
   let pendingSeekEval = null;
@@ -777,6 +778,8 @@ export function createMultiDeviceSync(adapter) {
       resetCorrectionState('track_switch');
     } else if (!incoming.playing) {
       resetCorrectionState('remote_pause');
+    } else if (incoming.action === 'seek' || incoming.action === 'push') {
+      resetCorrectionState(`remote_${incoming.action}`);
     } else {
       setRateOnce(1);
       driftSamples.length = 0;
@@ -785,7 +788,12 @@ export function createMultiDeviceSync(adapter) {
       lastHardSeekAt = now;
       awaitingPlayingAfterSeek = true;
       seekPlayingAtPerf = 0;
-      pendingSeekEval = { startedAtPerf: now, appliedCompSec: seekCompSec };
+      // 仅在已在播放同一首歌时的纯 seek 才参与补偿校准，冷启动/黑胶落针动画耗时不计入 seek 延迟
+      if (snap.playing && snap.file === incoming.file) {
+        pendingSeekEval = { startedAtPerf: now, appliedCompSec: seekCompSec };
+      } else {
+        pendingSeekEval = null;
+      }
     }
 
     suppressLocalEcho(1200, 350);
@@ -1129,7 +1137,7 @@ export function createMultiDeviceSync(adapter) {
     // 若刚完成一次 seek 且已稳定满 1 秒 + 取够 3 次中位数：根据实测落后值自动修正 seek 补偿量
     if (pendingSeekEval) {
       const oldComp = seekCompSec;
-      seekCompSec = Math.max(0, Math.min(0.8, seekCompSec + medDrift * 0.65));
+      seekCompSec = Math.max(0, Math.min(MAX_SEEK_COMP_SEC, seekCompSec + medDrift * 0.9));
       const ok = absMed <= 0.15;
       if (ok) consecutiveSeekFailures = 0;
       else consecutiveSeekFailures++;
@@ -1155,8 +1163,9 @@ export function createMultiDeviceSync(adapter) {
       }
     }
 
-    // 规则 3 & 6：误差 >150ms -> 直接 seek 一次（目标 = 房间进度 + 自适应补偿量），两次 seek 至少间隔 5 秒
-    if (absMed > 0.15) {
+    // 规则 3 & 6：手机端 >150ms 直接 seek；桌面端无变速卡顿，>350ms 才 seek，50–350ms 平滑微变速收口
+    const seekThresholdSec = IS_IOS_OR_MOBILE ? 0.15 : 0.35;
+    if (absMed > seekThresholdSec) {
       if (now - lastHardSeekAt >= 5000 && now - lastTrackSwitchAt >= 2000) {
         lastHardSeekAt = now;
         awaitingPlayingAfterSeek = true;
@@ -1180,7 +1189,7 @@ export function createMultiDeviceSync(adapter) {
       return;
     }
 
-    // 规则 5 & 6：误差 <50ms 什么都不做；50–150ms 桌面端小幅变速一次设定、对齐后恢复 1.0；
+    // 规则 5 & 6：误差 <50ms 什么都不做；桌面端 50–350ms 小幅变速一次设定、对齐后恢复 1.0；
     // iOS/手机端实测改 playbackRate 会触发 AVPlayer 220–680ms 冻结，因此手机端完全不变速、锁定 1.0x！
     if (absMed < 0.05) {
       if (appliedRate !== 1) {
@@ -1189,7 +1198,7 @@ export function createMultiDeviceSync(adapter) {
       }
     } else if (!IS_IOS_OR_MOBILE) {
       if (appliedRate === 1) {
-        setRateOnce(medDrift > 0 ? 1.02 : 0.98);
+        setRateOnce(medDrift > 0 ? 1.025 : 0.975);
         driftSamples.length = 0;
       } else {
         const crossedZero = (appliedRate > 1 && medDrift <= 0.015) || (appliedRate < 1 && medDrift >= -0.015);
@@ -1338,11 +1347,12 @@ export function createMultiDeviceSync(adapter) {
       pushLog(name, detail, immediate);
     },
     recordMediaEvent(type, detail = {}) {
-      if (type === 'playing' && awaitingPlayingAfterSeek) {
+      const settledByEvent = type === 'playing' || (!IS_IOS_OR_MOBILE && type === 'seeked');
+      if (settledByEvent && awaitingPlayingAfterSeek) {
         awaitingPlayingAfterSeek = false;
         seekPlayingAtPerf = performance.now();
         driftSamples.length = 0;
-        pushLog('seek_playing_settled', detail);
+        pushLog('seek_playing_settled', { via: type, ...detail });
       }
       pushLog('media_' + type, detail);
       emitUI();

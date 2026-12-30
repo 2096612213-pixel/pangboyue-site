@@ -599,9 +599,11 @@
   }
   document.getElementById('btn-shuffle').addEventListener('click', () => window.dispatchEvent(new CustomEvent('playlistnavigate', {detail:'shuffle'})));
   audioEl.addEventListener('ended', () => { if (selected && audioEl.dataset.repeatOne !== 'true') window.dispatchEvent(new CustomEvent('playlistnavigate', {detail:'ended'})); });
-  audioEl.addEventListener('playing', () => {
-    window.dispatchEvent(new CustomEvent('desktopmediaevent', {detail: {type: 'playing', currentTime: Number((audioEl.currentTime || 0).toFixed(3)), readyState: audioEl.readyState || 0}}));
-  });
+  for (const type of ['playing', 'seeked']) {
+    audioEl.addEventListener(type, () => {
+      window.dispatchEvent(new CustomEvent('playlistmediadiag', {detail: {type, currentTime: Number((audioEl.currentTime || 0).toFixed(3)), readyState: audioEl.readyState || 0}}));
+    });
+  }
   // The site owns track selection; standalone audio drag-and-drop is disabled.
   for (const type of ['dragover','drop']) window.addEventListener(type, event => { event.preventDefault(); event.stopImmediatePropagation(); }, true);
   document.getElementById('btn-repeat-one').addEventListener('click', () => {

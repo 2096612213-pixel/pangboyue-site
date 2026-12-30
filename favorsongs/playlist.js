@@ -324,7 +324,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false, fro
   if (!restore && !fromSync) multiSync?.notifyLocalAction('track-manual');
   try {
     if (desktopPlayer) { desktopPlayer.select(playbackSong(song), {autoplay: !restore}); return; }
-    desktopModule ||= import('./vinyl-desktop.js?v=2da22d0c0c50');
+    desktopModule ||= import('./vinyl-desktop.js?v=c02f0163df36');
     let loadTimer;
     const {createVinylPlayer} = await Promise.race([desktopModule, new Promise((_, reject) => {
       loadTimer = setTimeout(() => reject(Error('播放器加载超时，请重试')), 30000);
@@ -1655,13 +1655,15 @@ multiSync = createMultiDeviceSync({
       return Promise.resolve(true);
     }
 
-    // 桌面黑胶模式：首次落针在 loadedmetadata 实时补偿 1.05s 唱臂下降时间，落针后由 PLL 锁相环追至 <20ms
+    // 桌面黑胶模式：首次落针在 loadedmetadata 实时补偿 1.05s 唱臂下降时间，落针后由纠偏器收口
     const coldStart = !desktopPlayer || songs[activeIndex]?.file !== song.file;
     const leadPos = Math.max(0, playing && coldStart ? position + 1.05 : position);
     if (coldStart) {
       preferences.update({file: song.file, position: leadPos});
-      selectDesktopSong(song, {restore: !playing, navigation: true, fromSync: true});
-      return Promise.resolve(true);
+      return ensureSyncBlob(song).then(() => {
+        selectDesktopSong(song, {restore: !playing, navigation: true, fromSync: true});
+        return true;
+      });
     }
     const snap = desktopPlayer.getSnapshot();
     if (forceSeek && Math.abs((snap.currentTime || 0) - position) > 1.8) {
