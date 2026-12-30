@@ -3,8 +3,10 @@
 // 2. 元数据就绪实时重算目标点：消除 5G 加载原音质音频首包耗时（0.5~2s）造成的起步落后；
 // 3. 单步迟滞锁相环（Hysteresis PLL）：严禁高频反复改写 iOS AVPlayer 的 playbackRate 或周期心跳强行 seek，一次平滑贴合进 20ms 后完全放手原生硬件解码。
 
-const SYNC_CODE_VERSION = 'diag-20261230-1';
+const SYNC_CODE_VERSION = 'diag-20261230-2';
 const SYNC_ROOM_KEY = 'favorite-playlist-sync-room-v1';
+const SYNC_LOG_STORAGE_KEY = 'favorite-playlist-sync-diag-log-v1';
+const MAX_LOG_ENTRIES = 500;
 const DEFAULT_ROOM = '1337';
 const ROOM_RE = /^[A-Z0-9]{3,12}$/;
 const BROKERS = [
@@ -271,10 +273,43 @@ export function createMultiDeviceSync(adapter) {
   let latestDriftMs = 0;
   let broadcastChannel = null;
   let lastSampleLogAt = 0;
-  let activeBrokerUrl = '';
+  let logSaveTimer = 0;
   const eventLog = [];
 
-  function pushLog(event, detail = {}) {
+  // 启动时从 localStorage 恢复最近 500 条日志（刷新页面后不丢失）
+  try {
+    const rawSaved = storage?.getItem(SYNC_LOG_STORAGE_KEY);
+    if (rawSaved) {
+      const parsed = JSON.parse(rawSaved);
+      if (Array.isArray(parsed)) {
+        eventLog.push(...parsed.slice(-MAX_LOG_ENTRIES));
+      }
+    }
+  } catch {}
+
+  function flushLogToStorage() {
+    clearTimeout(logSaveTimer);
+    logSaveTimer = 0;
+    if (!storage) return;
+    try {
+      storage.setItem(SYNC_LOG_STORAGE_KEY, JSON.stringify(eventLog.slice(-MAX_LOG_ENTRIES)));
+    } catch {
+      // 空间不足时保留最新一半再写一次
+      try {
+        const trimmed = eventLog.slice(-Math.floor(MAX_LOG_ENTRIES / 2));
+        eventLog.length = 0;
+        eventLog.push(...trimmed);
+        storage.setItem(SYNC_LOG_STORAGE_KEY, JSON.stringify(eventLog));
+      } catch {}
+    }
+  }
+
+  function scheduleLogFlush() {
+    if (logSaveTimer) return;
+    logSaveTimer = setTimeout(flushLogToStorage, 1000);
+  }
+
+  function pushLog(event, detail = {}, immediate = false) {
     eventLog.push({
       t: new Date().toISOString(),
       wall: Date.now(),
@@ -282,7 +317,16 @@ export function createMultiDeviceSync(adapter) {
       event,
       ...detail,
     });
-    if (eventLog.length > 400) eventLog.shift();
+    while (eventLog.length > MAX_LOG_ENTRIES) eventLog.shift();
+    if (immediate) flushLogToStorage();
+    else scheduleLogFlush();
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flushLogToStorage);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) flushLogToStorage();
+    });
   }
 
   const stateTopic = () => `pby-favorsongs-v1/${room}/state`;
@@ -906,10 +950,24 @@ export function createMultiDeviceSync(adapter) {
     getCodeVersion: () => SYNC_CODE_VERSION,
     getDiagnostics,
     recordMediaEvent(type, detail = {}) {
-      if (!active) return;
       pushLog('media_' + type, detail);
       emitUI();
     },
+    recordError(source, error, detail = {}) {
+      const name = error?.name || '';
+      const message = error?.message || String(error || '');
+      pushLog('error', { source, name, message, ...detail }, true);
+      emitUI();
+    },
+    clearLogs() {
+      eventLog.length = 0;
+      clearTimeout(logSaveTimer);
+      logSaveTimer = 0;
+      try { storage?.removeItem(SYNC_LOG_STORAGE_KEY); } catch {}
+      emitUI();
+    },
+    flushLogs: flushLogToStorage,
+    getLogCount: () => eventLog.length,
     exportLogText(extraMeta = {}) {
       return JSON.stringify({
         exportedAt: new Date().toISOString(),

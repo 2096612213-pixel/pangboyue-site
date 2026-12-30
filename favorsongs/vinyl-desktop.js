@@ -38,7 +38,7 @@ export function createVinylPlayer({onState, onNavigate, onPreferences, onMultiSy
         if (latestSyncInfo) playerAPI.setMultiSync?.(latestSyncInfo);
         resolve(playerAPI);
       }, {once:true});
-      frame.src = new URL('./vinyl-player.html?v=05ded6a9d2af', import.meta.url).href;
+      frame.src = new URL('./vinyl-player.html?v=f835d8f52a37', import.meta.url).href;
       stage.append(frame);
     });
     return pending;

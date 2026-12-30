@@ -155,6 +155,16 @@
       }
     });
   }
+  window.addEventListener('error', event => {
+    window.dispatchEvent(new CustomEvent('playlistmediadiag', {
+      detail: { type: 'js_error', message: event.message || String(event.error || ''), filename: event.filename || '', lineno: event.lineno || 0 }
+    }));
+  });
+  window.addEventListener('unhandledrejection', event => {
+    window.dispatchEvent(new CustomEvent('playlistmediadiag', {
+      detail: { type: 'promise_rejection', name: event.reason?.name || '', message: event.reason?.message || String(event.reason || '') }
+    }));
+  });
 
   function getBufferedAhead(el, pos) {
     try {

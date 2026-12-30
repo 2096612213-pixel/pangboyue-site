@@ -1092,8 +1092,10 @@ function createPlaylistPreferences(files, storage) {
 // 2. 元数据就绪实时重算目标点：消除 5G 加载原音质音频首包耗时（0.5~2s）造成的起步落后；
 // 3. 单步迟滞锁相环（Hysteresis PLL）：严禁高频反复改写 iOS AVPlayer 的 playbackRate 或周期心跳强行 seek，一次平滑贴合进 20ms 后完全放手原生硬件解码。
 
-const SYNC_CODE_VERSION = 'diag-20261230-1';
+const SYNC_CODE_VERSION = 'diag-20261230-2';
 const SYNC_ROOM_KEY = 'favorite-playlist-sync-room-v1';
+const SYNC_LOG_STORAGE_KEY = 'favorite-playlist-sync-diag-log-v1';
+const MAX_LOG_ENTRIES = 500;
 const DEFAULT_ROOM = '1337';
 const ROOM_RE = /^[A-Z0-9]{3,12}$/;
 const BROKERS = [
@@ -1360,10 +1362,43 @@ function createMultiDeviceSync(adapter) {
   let latestDriftMs = 0;
   let broadcastChannel = null;
   let lastSampleLogAt = 0;
-  let activeBrokerUrl = '';
+  let logSaveTimer = 0;
   const eventLog = [];
 
-  function pushLog(event, detail = {}) {
+  // 启动时从 localStorage 恢复最近 500 条日志（刷新页面后不丢失）
+  try {
+    const rawSaved = storage?.getItem(SYNC_LOG_STORAGE_KEY);
+    if (rawSaved) {
+      const parsed = JSON.parse(rawSaved);
+      if (Array.isArray(parsed)) {
+        eventLog.push(...parsed.slice(-MAX_LOG_ENTRIES));
+      }
+    }
+  } catch {}
+
+  function flushLogToStorage() {
+    clearTimeout(logSaveTimer);
+    logSaveTimer = 0;
+    if (!storage) return;
+    try {
+      storage.setItem(SYNC_LOG_STORAGE_KEY, JSON.stringify(eventLog.slice(-MAX_LOG_ENTRIES)));
+    } catch {
+      // 空间不足时保留最新一半再写一次
+      try {
+        const trimmed = eventLog.slice(-Math.floor(MAX_LOG_ENTRIES / 2));
+        eventLog.length = 0;
+        eventLog.push(...trimmed);
+        storage.setItem(SYNC_LOG_STORAGE_KEY, JSON.stringify(eventLog));
+      } catch {}
+    }
+  }
+
+  function scheduleLogFlush() {
+    if (logSaveTimer) return;
+    logSaveTimer = setTimeout(flushLogToStorage, 1000);
+  }
+
+  function pushLog(event, detail = {}, immediate = false) {
     eventLog.push({
       t: new Date().toISOString(),
       wall: Date.now(),
@@ -1371,7 +1406,16 @@ function createMultiDeviceSync(adapter) {
       event,
       ...detail,
     });
-    if (eventLog.length > 400) eventLog.shift();
+    while (eventLog.length > MAX_LOG_ENTRIES) eventLog.shift();
+    if (immediate) flushLogToStorage();
+    else scheduleLogFlush();
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flushLogToStorage);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) flushLogToStorage();
+    });
   }
 
   const stateTopic = () => `pby-favorsongs-v1/${room}/state`;
@@ -1995,10 +2039,24 @@ function createMultiDeviceSync(adapter) {
     getCodeVersion: () => SYNC_CODE_VERSION,
     getDiagnostics,
     recordMediaEvent(type, detail = {}) {
-      if (!active) return;
       pushLog('media_' + type, detail);
       emitUI();
     },
+    recordError(source, error, detail = {}) {
+      const name = error?.name || '';
+      const message = error?.message || String(error || '');
+      pushLog('error', { source, name, message, ...detail }, true);
+      emitUI();
+    },
+    clearLogs() {
+      eventLog.length = 0;
+      clearTimeout(logSaveTimer);
+      logSaveTimer = 0;
+      try { storage?.removeItem(SYNC_LOG_STORAGE_KEY); } catch {}
+      emitUI();
+    },
+    flushLogs: flushLogToStorage,
+    getLogCount: () => eventLog.length,
     exportLogText(extraMeta = {}) {
       return JSON.stringify({
         exportedAt: new Date().toISOString(),
@@ -2379,7 +2437,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false, fro
   if (!restore && !fromSync) multiSync?.notifyLocalAction('track-manual');
   try {
     if (desktopPlayer) { desktopPlayer.select(playbackSong(song), {autoplay: !restore}); return; }
-    desktopModule ||= import('./vinyl-desktop.js?v=6e8b469b08b3');
+    desktopModule ||= import('./vinyl-desktop.js?v=7360546a4ec7');
     let loadTimer;
     const {createVinylPlayer} = await Promise.race([desktopModule, new Promise((_, reject) => {
       loadTimer = setTimeout(() => reject(Error('播放器加载超时，请重试')), 30000);
@@ -2578,6 +2636,11 @@ function playMobile() {
     if (request === mobileRequest) bindMobileMediaSession();
     return true;
   }).catch(error => {
+    multiSync?.recordError?.('mobile_play', error, {
+      file: mobileSong?.file || null,
+      readyState: media.readyState || 0,
+      currentTime: Number((media.currentTime || 0).toFixed(3)),
+    });
     if (request === mobileRequest && error?.name !== 'AbortError') retryButton.hidden = false;
     return error?.name === 'AbortError';
   });
@@ -3443,7 +3506,51 @@ const syncCloseBtn = document.querySelector('#multi-sync-close');
 const syncDiagEl = document.querySelector('#multi-sync-diag');
 const syncVerEl = document.querySelector('#multi-sync-ver');
 const syncCopyLogBtn = document.querySelector('#multi-sync-copy-log');
-const syncDlLogBtn = document.querySelector('#multi-sync-dl-log');
+const syncClearLogBtn = document.querySelector('#multi-sync-clear-log');
+const syncFallbackText = document.querySelector('#multi-sync-fallback-text');
+
+const debugMode = new URLSearchParams(location.search).get('debug') === '1';
+const debugTriggerBtn = document.querySelector('#debug-log-trigger');
+const debugPanel = document.querySelector('#debug-log-panel');
+const debugCloseBtn = document.querySelector('#debug-log-close');
+const debugVerEl = document.querySelector('#debug-log-ver');
+const debugSummaryEl = document.querySelector('#debug-log-summary');
+const debugCopyBtn = document.querySelector('#debug-log-copy');
+const debugDlBtn = document.querySelector('#debug-log-dl');
+const debugClearBtn = document.querySelector('#debug-log-clear');
+const debugFallbackText = document.querySelector('#debug-log-fallback');
+
+function formatDiagReadout(d) {
+  if (!d) return '等待开启同播…';
+  const a = d.anchor;
+  const anchorLine = a
+    ? `v${a.seq} (${a.action || '-'}) ${a.anchorPos}s ${a.playing ? '播' : '停'} age=${a.anchorAgeSec}s src=${a.isSelf ? '本机' : a.senderId}`
+    : '无锚点';
+  const rttLine = `活跃=${d.rttMs ?? '-'}ms | peer=${d.peerBestRttMs ?? '-'}ms | srv=${d.serverBestRttMs ?? '-'}ms`;
+  return (
+    `版本: ${d.codeVersion} (${flowLayout.matches ? '手机' : '电脑'}/${audioQuality}/${d.clientId})\n` +
+    `钟差: ${d.clockOffsetMs}ms (${d.clockSource}, srvOff=${d.serverOffsetMs ?? '-'}ms)\n` +
+    `RTT : ${rttLine}\n` +
+    `锚点: ${anchorLine}\n` +
+    `进度: 目标=${d.targetPos ?? '-'}s / 实际=${d.actualPos}s (差=${d.driftMs}ms, ${d.playbackRate}x)\n` +
+    `缓冲: readyState=${d.readyState} | 余量=${d.bufferedAheadSec}s\n` +
+    `事件: waiting=${d.waitingCount} stalled=${d.stalledCount} seeking=${d.seekingCount} (已存日志${d.logEntries}条)`
+  );
+}
+
+function refreshDebugWidgets(diagnostics) {
+  const d = diagnostics || multiSync?.getDiagnostics?.();
+  if (!d) return;
+  const text = formatDiagReadout(d);
+  if (syncVerEl) syncVerEl.textContent = `${d.codeVersion} · ${audioQuality}`;
+  if (syncDiagEl) syncDiagEl.textContent = text;
+  if (debugVerEl) debugVerEl.textContent = `${d.codeVersion} · ${audioQuality}`;
+  if (debugSummaryEl) debugSummaryEl.textContent = text;
+  if (debugTriggerBtn && debugMode) {
+    debugTriggerBtn.hidden = false;
+    debugTriggerBtn.textContent = `日志 (${d.logEntries})`;
+  }
+}
 
 multiSync = createMultiDeviceSync({
   hasSong: file => additionOrder.has(file),
@@ -3630,44 +3737,42 @@ multiSync = createMultiDeviceSync({
         syncStatusEl.textContent = `${peerTag}（${linkTag}${driftTag}）${trackTag}`;
       }
     }
-    if (syncVerEl && diagnostics) syncVerEl.textContent = `${diagnostics.codeVersion} · ${audioQuality}`;
-    if (syncDiagEl && diagnostics) {
-      const a = diagnostics.anchor;
-      const anchorLine = a
-        ? `v${a.seq} (${a.action || '-'}) ${a.anchorPos}s ${a.playing ? '播' : '停'} age=${a.anchorAgeSec}s src=${a.isSelf ? '本机' : a.senderId}`
-        : '无锚点';
-      const rttLine = `活跃=${diagnostics.rttMs ?? '-'}ms | peer=${diagnostics.peerBestRttMs ?? '-'}ms | srv=${diagnostics.serverBestRttMs ?? '-'}ms`;
-      syncDiagEl.textContent =
-        `版本: ${diagnostics.codeVersion} (${flowLayout.matches ? '手机' : '电脑'}/${audioQuality}/${diagnostics.clientId})\n` +
-        `钟差: ${diagnostics.clockOffsetMs}ms (${diagnostics.clockSource}, srvOff=${diagnostics.serverOffsetMs ?? '-'}ms)\n` +
-        `RTT : ${rttLine}\n` +
-        `锚点: ${anchorLine}\n` +
-        `进度: 目标=${diagnostics.targetPos ?? '-'}s / 实际=${diagnostics.actualPos}s (差=${diagnostics.driftMs}ms, ${diagnostics.playbackRate}x)\n` +
-        `缓冲: readyState=${diagnostics.readyState} | 余量=${diagnostics.bufferedAheadSec}s\n` +
-        `事件: waiting=${diagnostics.waitingCount} stalled=${diagnostics.stalledCount} seeking=${diagnostics.seekingCount} (日志${diagnostics.logEntries}条)`;
-    }
+    refreshDebugWidgets(diagnostics);
   },
+});
+
+window.addEventListener('error', event => {
+  multiSync?.recordError?.('window_error', event.error || event.message, {
+    filename: event.filename || '',
+    lineno: event.lineno || 0,
+  });
+});
+window.addEventListener('unhandledrejection', event => {
+  multiSync?.recordError?.('unhandled_rejection', event.reason);
 });
 
 function handleSyncBarButtonClick() {
   if (!multiSync.isActive()) {
-    multiSync.enable({userGesture: true});
+    try { multiSync.enable({userGesture: true}); } catch (err) { multiSync.recordError('enable', err); }
     if (syncPopover) syncPopover.hidden = false;
+    refreshDebugWidgets();
     return;
   }
-  if (syncPopover?.hidden) {
-    multiSync.unlockAndJoin();
-    syncPopover.hidden = false;
+  if (!syncPopover || syncPopover.hidden) {
+    try { multiSync.unlockAndJoin(); } catch (err) { multiSync.recordError('unlockAndJoin', err); }
+    if (syncPopover) syncPopover.hidden = false;
+    refreshDebugWidgets();
   } else {
-    multiSync.disable();
-    if (syncPopover) syncPopover.hidden = true;
+    syncPopover.hidden = true;
   }
 }
 
 document.querySelector('#mobile-sync-btn')?.addEventListener('click', handleSyncBarButtonClick);
 document.querySelector('#idle-sync-btn')?.addEventListener('click', handleSyncBarButtonClick);
 syncCloseBtn?.addEventListener('click', () => { syncPopover.hidden = true; });
-syncUnlockBtn?.addEventListener('click', () => multiSync.unlockAndJoin());
+syncUnlockBtn?.addEventListener('click', () => {
+  try { multiSync.unlockAndJoin(); } catch (err) { multiSync.recordError('unlockBtn', err); }
+});
 syncToggleBtn?.addEventListener('click', () => {
   const nowActive = multiSync.toggle({userGesture: true});
   if (!nowActive && syncPopover) syncPopover.hidden = true;
@@ -3702,30 +3807,49 @@ syncCopyBtn?.addEventListener('click', async () => {
   }
 });
 function buildSyncDiagPayload() {
+  multiSync.flushLogs?.();
   return multiSync.exportLogText({
     deviceKind: flowLayout.matches ? 'mobile' : 'desktop',
     audioQuality,
     streamRevision: STREAM_REVISION,
   });
 }
-syncCopyLogBtn?.addEventListener('click', async () => {
+async function copyDiagLog(button, fallbackEl) {
   const text = buildSyncDiagPayload();
+  let copied = false;
   try {
-    await navigator.clipboard.writeText(text);
-    syncCopyLogBtn.textContent = '已复制';
-  } catch {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
-    document.body.append(ta);
-    ta.select();
-    try { document.execCommand('copy'); syncCopyLogBtn.textContent = '已复制'; }
-    catch { syncCopyLogBtn.textContent = '请点导出'; }
-    ta.remove();
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch {}
+  if (!copied) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+      document.body.append(ta);
+      ta.focus();
+      ta.select();
+      copied = document.execCommand('copy');
+      ta.remove();
+    } catch {}
   }
-  setTimeout(() => { syncCopyLogBtn.textContent = '复制日志'; }, 1600);
-});
-syncDlLogBtn?.addEventListener('click', () => {
+  if (copied) {
+    button.textContent = '已复制';
+    if (fallbackEl) fallbackEl.hidden = true;
+  } else {
+    button.textContent = '请在下方长按复制';
+    if (fallbackEl) {
+      fallbackEl.value = text;
+      fallbackEl.hidden = false;
+      fallbackEl.focus();
+      fallbackEl.select();
+    }
+  }
+  setTimeout(() => { button.textContent = '复制全部日志'; }, 2000);
+}
+function downloadDiagLog() {
   const text = buildSyncDiagPayload();
   const blob = new Blob([text], {type: 'application/json;charset=utf-8'});
   const href = URL.createObjectURL(blob);
@@ -3736,10 +3860,39 @@ syncDlLogBtn?.addEventListener('click', () => {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(href), 5000);
-});
+}
+function clearAllDiagLogs() {
+  multiSync.clearLogs();
+  if (syncFallbackText) { syncFallbackText.value = ''; syncFallbackText.hidden = true; }
+  if (debugFallbackText) { debugFallbackText.value = ''; debugFallbackText.hidden = true; }
+  refreshDebugWidgets();
+}
+
+syncCopyLogBtn?.addEventListener('click', () => copyDiagLog(syncCopyLogBtn, syncFallbackText));
+syncClearLogBtn?.addEventListener('click', clearAllDiagLogs);
+debugCopyBtn?.addEventListener('click', () => copyDiagLog(debugCopyBtn, debugFallbackText));
+debugDlBtn?.addEventListener('click', downloadDiagLog);
+debugClearBtn?.addEventListener('click', clearAllDiagLogs);
+
+// ?debug=1 顶部常驻日志按钮：面板只能手动点 × 关闭，点播放、切歌或点空白处都不会关闭
+if (debugMode && debugTriggerBtn && debugPanel) {
+  debugTriggerBtn.hidden = false;
+  refreshDebugWidgets();
+  debugTriggerBtn.addEventListener('click', () => {
+    debugPanel.hidden = false;
+    refreshDebugWidgets();
+  });
+  debugCloseBtn?.addEventListener('click', () => {
+    debugPanel.hidden = true;
+  });
+  setInterval(() => {
+    if (!debugPanel.hidden) refreshDebugWidgets();
+  }, 500);
+}
+
 document.addEventListener('pointerdown', event => {
   if (!syncPopover || syncPopover.hidden) return;
-  if (syncPopover.contains(event.target) || event.target.closest?.('.sync-button')) return;
+  if (syncPopover.contains(event.target) || event.target.closest?.('.sync-button') || debugPanel?.contains(event.target) || event.target === debugTriggerBtn) return;
   syncPopover.hidden = true;
 });
 if (multiSync.hasAutoUrlRoom()) {

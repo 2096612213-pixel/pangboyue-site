@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 
 <head>
-  <link rel="modulepreload" href="playlist.bundle.js?v=e14b375e9eab">
+  <link rel="modulepreload" href="playlist.bundle.js?v=7a7fa9f809c2">
   <meta name="description" content="庞博约最爱的歌曲列表与播放器。">
   <link rel="canonical" href="https://pangboyue.com/favorsongs/">
   <link rel="icon" type="image/x-icon" href="../favicon.ico">
@@ -669,7 +669,7 @@
 
 .multi-sync-popover {
   position: fixed;
-  z-index: 65;
+  z-index: 90;
   left: calc(var(--gutter, 32px) + (100vw - var(--gutter, 32px) - var(--stage-right, 374px)) / 2);
   bottom: 98px;
   transform: translateX(-50%);
@@ -867,6 +867,99 @@
 .multi-sync-debug-actions button:hover {
   background: rgba(255, 255, 255, 0.13);
 }
+.debug-log-trigger {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: 12px;
+  z-index: 9998;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 185, 136, 0.65);
+  background: rgba(20, 20, 24, 0.92);
+  color: #f3e4c8;
+  font: 600 12px/1 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.debug-log-trigger[hidden] {
+  display: none;
+}
+.debug-log-panel {
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top)) + 38px);
+  left: 10px;
+  right: 10px;
+  max-width: 520px;
+  margin: 0 auto;
+  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  z-index: 9999;
+  padding: 12px 13px;
+  border-radius: 14px;
+  border: 1px solid rgba(214, 185, 136, 0.45);
+  background: rgba(14, 14, 18, 0.96);
+  color: #efece6;
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.82);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  font-size: 12px;
+}
+.debug-log-panel[hidden] {
+  display: none;
+}
+.debug-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.debug-log-head strong {
+  font-size: 13px;
+  color: #f3e4c8;
+}
+.debug-log-actions {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.debug-log-actions button {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1ede5;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.debug-log-actions button.danger {
+  border-color: rgba(248, 113, 113, 0.4);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fecaca;
+}
+.debug-log-fallback {
+  width: 100%;
+  min-height: 120px;
+  margin-top: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(214, 185, 136, 0.4);
+  background: #09090c;
+  color: #e4e4e7;
+  font: 10.5px/1.4 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.debug-log-fallback[hidden] {
+  display: none;
+}
 @media (max-width: 1000px) {
   .multi-sync-popover {
     left: 50%;
@@ -983,13 +1076,29 @@
       <button class="primary-toggle" id="multi-sync-toggle" type="button" data-active="false">开启同播</button>
     </div>
     <details class="multi-sync-debug" id="multi-sync-debug" open>
-      <summary>诊断面板 <span class="debug-ver" id="multi-sync-ver">diag-20261230-1</span></summary>
+      <summary>诊断面板 <span class="debug-ver" id="multi-sync-ver">diag-20261230-2</span></summary>
       <pre class="multi-sync-diag-grid" id="multi-sync-diag">等待开启同播…</pre>
       <div class="multi-sync-debug-actions">
-        <button id="multi-sync-copy-log" type="button">复制日志</button>
-        <button id="multi-sync-dl-log" type="button">导出 JSON</button>
+        <button id="multi-sync-copy-log" type="button">复制全部日志</button>
+        <button id="multi-sync-clear-log" type="button">清空</button>
       </div>
+      <textarea class="debug-log-fallback" id="multi-sync-fallback-text" readonly hidden aria-label="可长按选中的诊断日志"></textarea>
     </details>
+  </aside>
+
+  <button class="debug-log-trigger" id="debug-log-trigger" type="button" hidden>日志</button>
+  <aside class="debug-log-panel" id="debug-log-panel" role="dialog" aria-modal="false" aria-label="同播诊断日志面板" hidden>
+    <div class="debug-log-head">
+      <strong>诊断日志 · <span id="debug-log-ver">diag-20261230-2</span></strong>
+      <button class="multi-sync-close" id="debug-log-close" type="button" aria-label="关闭日志面板" title="关闭日志面板">✕</button>
+    </div>
+    <pre class="multi-sync-diag-grid" id="debug-log-summary">加载中…</pre>
+    <div class="debug-log-actions">
+      <button id="debug-log-copy" type="button">复制全部日志</button>
+      <button id="debug-log-dl" type="button">导出</button>
+      <button class="danger" id="debug-log-clear" type="button">清空</button>
+    </div>
+    <textarea class="debug-log-fallback" id="debug-log-fallback" readonly hidden aria-label="复制失败时可长按全选复制的日志文本框"></textarea>
   </aside>
 
   <aside class="playlist-consent" id="playlist-storage-consent" role="dialog" aria-modal="false" aria-labelledby="playlist-consent-title" aria-describedby="playlist-consent-description" hidden>
@@ -1009,7 +1118,7 @@
     <button class="playlist-consent-allow" id="allow-playlist-storage" type="button">允许存储</button>
   </aside>
 
-  <script type="module" src="playlist.bundle.js?v=e14b375e9eab"></script>
+  <script type="module" src="playlist.bundle.js?v=7a7fa9f809c2"></script>
 </body>
 
 </html>
