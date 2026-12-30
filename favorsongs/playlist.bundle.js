@@ -1087,11 +1087,10 @@ function createPlaylistPreferences(files, storage) {
   };
 }
 
-// 多设备同播同步引擎：
-// 1. 实时层：原生轻量 MQTT-over-WebSocket（零外部依赖，支持 5G 蜂窝网 <-> 校园网/VPN 跨网低延迟推送与 Retained 状态保留）
-// 2. 同源层：/api/sync（Cloudflare Pages 边缘 GPS/NTP 原子钟对时基准 + 局域网/离线预览自动回退）
-// 3. 本机层：BroadcastChannel（同浏览器多标签页 0ms 同步）
-// 4. 锁相层：基于 playbackRate (±4.5% 保调微调) 的平滑锁相环（PLL），避免唱针频繁抬落或声音卡顿，稳态对齐误差控制在 ~20ms 内。
+// 多设备同播同步引擎（针对 iOS Safari 5G 移动网络与桌面黑胶双端深度优化）：
+// 1. 直接对等时钟校准（WebSocket Peer-to-Peer 最小 RTT 滤波）：直接测量本机与当前广播源设备的单跳钟差，彻底绕开跨网 HTTP 轮询抖动；
+// 2. 元数据就绪实时重算目标点：消除 5G 加载原音质音频首包耗时（0.5~2s）造成的起步落后；
+// 3. 单步迟滞锁相环（Hysteresis PLL）：严禁高频反复改写 iOS AVPlayer 的 playbackRate 或周期心跳强行 seek，一次平滑贴合进 20ms 后完全放手原生硬件解码。
 
 const SYNC_ROOM_KEY = 'favorite-playlist-sync-room-v1';
 const DEFAULT_ROOM = '1337';
@@ -1134,6 +1133,34 @@ function mqttPacket(typeFlags, body) {
   return new Uint8Array([typeFlags, ...mqttVarLen(body.length), ...body]);
 }
 
+// 经典 NTP 最小往返时延滤波器：排队延迟只会单向增大 RTT，因此仅取最低 RTT 的样本计算钟差，绝不被 5G 偶发抖动带偏
+function createNtpFilter() {
+  const samples = [];
+  return {
+    offset: 0,
+    bestRtt: Infinity,
+    count: 0,
+    add(rtt, offset) {
+      if (!Number.isFinite(rtt) || !Number.isFinite(offset) || rtt < 0 || rtt > 4000) return;
+      samples.push({ rtt, offset, at: Date.now() });
+      if (samples.length > 10) samples.shift();
+      const sorted = [...samples].sort((a, b) => a.rtt - b.rtt);
+      const top = sorted.slice(0, Math.min(3, sorted.length));
+      this.bestRtt = sorted[0].rtt;
+      // 取最低 RTT 前 1~3 个样本的中位数
+      const offsets = top.map(s => s.offset).sort((a, b) => a - b);
+      this.offset = offsets[Math.floor(offsets.length / 2)];
+      this.count = samples.length;
+    },
+    reset() {
+      samples.length = 0;
+      this.offset = 0;
+      this.bestRtt = Infinity;
+      this.count = 0;
+    },
+  };
+}
+
 function createMqttMesh({ clientId, getTopics, onMessage, onStatus }) {
   let ws = null;
   let brokerIndex = 0;
@@ -1155,7 +1182,7 @@ function createMqttMesh({ clientId, getTopics, onMessage, onStatus }) {
     }
   }
 
-  function scheduleReconnect(delay = 1800) {
+  function scheduleReconnect(delay = 1500) {
     clearTimeout(reconnectTimer);
     if (!active) return;
     reconnectTimer = setTimeout(() => {
@@ -1166,8 +1193,7 @@ function createMqttMesh({ clientId, getTopics, onMessage, onStatus }) {
 
   function subscribeCurrentTopics() {
     if (!ws || ws.readyState !== WebSocket.OPEN || !connected) return;
-    const topics = getTopics();
-    for (const topic of topics) {
+    for (const topic of getTopics()) {
       const id = (packetId++ & 0x7fff) || 1;
       ws.send(mqttPacket(0x82, [id >> 8, id & 0xff, ...mqttString(topic), 0]));
     }
@@ -1181,20 +1207,19 @@ function createMqttMesh({ clientId, getTopics, onMessage, onStatus }) {
       ws = new WebSocket(url, 'mqtt');
       ws.binaryType = 'arraybuffer';
     } catch {
-      scheduleReconnect(2200);
+      scheduleReconnect(2000);
       return;
     }
     const connectWatch = setTimeout(() => {
       if (!connected) {
         cleanupSocket();
-        scheduleReconnect(1200);
+        scheduleReconnect(1100);
       }
-    }, 5500);
+    }, 5000);
 
     ws.onopen = () => {
       if (!ws) return;
       const cid = `${clientId}_${Math.random().toString(36).slice(2, 6)}`;
-      // MQTT 3.1.1 CONNECT (Clean Session = 1, KeepAlive = 25s)
       ws.send(mqttPacket(0x10, [...mqttString('MQTT'), 4, 0x02, 0, 25, ...mqttString(cid)]));
     };
 
@@ -1213,7 +1238,7 @@ function createMqttMesh({ clientId, getTopics, onMessage, onStatus }) {
         const end = offset + remLen;
         if (end > data.length) return;
         const type = header >> 4;
-        if (type === 2) { // CONNACK
+        if (type === 2) {
           clearTimeout(connectWatch);
           if (data[offset + 1] === 0) {
             connected = true;
@@ -1227,9 +1252,9 @@ function createMqttMesh({ clientId, getTopics, onMessage, onStatus }) {
             }, 20000);
           } else {
             cleanupSocket();
-            scheduleReconnect(2000);
+            scheduleReconnect(1800);
           }
-        } else if (type === 3) { // PUBLISH
+        } else if (type === 3) {
           const qos = (header >> 1) & 0x03;
           const topicLen = (data[offset] << 8) | data[offset + 1];
           let cursor = offset + 2;
@@ -1245,16 +1270,13 @@ function createMqttMesh({ clientId, getTopics, onMessage, onStatus }) {
       }
     };
 
-    ws.onerror = () => {
-      clearTimeout(connectWatch);
-    };
-
+    ws.onerror = () => clearTimeout(connectWatch);
     ws.onclose = () => {
       clearTimeout(connectWatch);
       const wasConnected = connected;
       cleanupSocket();
       if (wasConnected) onStatus?.(false);
-      scheduleReconnect(1600);
+      scheduleReconnect(1500);
     };
   }
 
@@ -1313,80 +1335,64 @@ function createMultiDeviceSync(adapter) {
   let needsAudioUnlock = false;
   let roomState = null;
   let localSeq = 0;
-  let clockOffsetMs = 0;
-  let bestClockRtt = Infinity;
-  let peerOffsets = new Map(); // peerId -> { offset, rtt, seenAt }
+
+  const serverClock = createNtpFilter();
+  const peers = new Map(); // peerId -> { ntp, seenAt, driftMs }
   let apiPeerCount = 0;
+
   let suppressUntil = 0;
   let suppressStateUntil = 0;
   let pllTimer = 0;
   let pollTimer = 0;
   let heartbeatTimer = 0;
   let joinDecisionTimer = 0;
+  const burstTimers = [];
+
+  // 单步迟滞锁相状态：杜绝高频改写 iOS playbackRate 和重复 seek
+  let appliedRate = 1;
+  let lastRateChangeAt = -Infinity;
+  let lastHardSeekAt = -Infinity;
+  let lastTrackSwitchAt = -Infinity;
+
   let lastBroadcastTrack = '';
   let lastBroadcastPlaying = null;
-  let lastExpectedPos = 0;
-  let lastExpectedAt = 0;
+  let latestDriftMs = 0;
   let broadcastChannel = null;
 
   const stateTopic = () => `pby-favorsongs-v1/${room}/state`;
   const ctlTopic = () => `pby-favorsongs-v1/${room}/ctl`;
 
-  function roomNow() {
-    if (bestClockRtt < Infinity) return Date.now() + clockOffsetMs;
-    // 若尚未与 /api/sync 完成对时，回退到最小编号在线节点的对等时钟偏移
-    const now = Date.now();
-    let leaderId = clientId;
-    let leaderOffset = 0;
-    for (const [pid, info] of peerOffsets) {
-      if (now - info.seenAt < 35000 && pid < leaderId) {
-        leaderId = pid;
-        leaderOffset = info.offset;
-      }
+  function getOrCreatePeer(peerId) {
+    let p = peers.get(peerId);
+    if (!p) {
+      p = { ntp: createNtpFilter(), seenAt: Date.now(), driftMs: null };
+      peers.set(peerId, p);
     }
-    return now + leaderOffset;
+    return p;
   }
 
-  function prunePeers() {
-    const now = Date.now();
-    for (const [pid, info] of peerOffsets) {
-      if (now - info.seenAt > 35000) peerOffsets.delete(pid);
+  function utcNow() {
+    return Date.now() + serverClock.offset;
+  }
+
+  // 计算相对于广播源设备时钟的精确经过秒数：优先使用双端直连 WebSocket 的低延迟对等钟差（通常 RTT 仅 40~80ms），彻底免疫 5G 跨境 HTTP 抖动
+  function elapsedSinceState(state) {
+    if (!state || !state.playing) return 0;
+    if (state.senderId === clientId && Number.isFinite(state.senderAnchorMs)) {
+      return Math.max(0, (Date.now() - state.senderAnchorMs) / 1000);
     }
-  }
-
-  function onlineDeviceCount() {
-    if (!active) return 0;
-    prunePeers();
-    return Math.max(1 + peerOffsets.size, apiPeerCount || 1);
-  }
-
-  let latestDriftMs = 0;
-  function emitUI() {
-    adapter.onStatusChange?.({
-      active,
-      room,
-      wsConnected,
-      devices: onlineDeviceCount(),
-      driftMs: latestDriftMs,
-      needsAudioUnlock,
-      roomState,
-    });
-  }
-
-  function isNewerState(incoming, current) {
-    if (!incoming || incoming.room !== room || !adapter.hasSong(incoming.file)) return false;
-    // 忽略超过 12 小时的陈旧保留状态
-    if (Math.abs(roomNow() - (incoming.updatedAt || 0)) > 12 * 3600 * 1000) return false;
-    if (!current) return true;
-    if (incoming.seq !== current.seq) return incoming.seq > current.seq;
-    return (incoming.updatedAt || 0) > (current.updatedAt || 0) + 40;
+    const peer = state.senderId ? peers.get(state.senderId) : null;
+    if (peer && peer.ntp.count > 0 && Number.isFinite(state.senderAnchorMs)) {
+      const estimatedSenderNow = Date.now() + peer.ntp.offset;
+      return Math.max(0, (estimatedSenderNow - state.senderAnchorMs) / 1000);
+    }
+    return Math.max(0, (utcNow() - state.anchorTimeMs) / 1000);
   }
 
   function computeTargetPos(state, duration) {
     if (!state) return 0;
     if (!state.playing) return Math.max(0, state.anchorPos || 0);
-    const elapsed = Math.max(0, (roomNow() - state.anchorTimeMs) / 1000);
-    const raw = (state.anchorPos || 0) + elapsed;
+    const raw = (state.anchorPos || 0) + elapsedSinceState(state);
     if (state.repeatOne && Number.isFinite(duration) && duration > 0.5) {
       return raw % duration;
     }
@@ -1396,27 +1402,111 @@ function createMultiDeviceSync(adapter) {
     return raw;
   }
 
-  function suppressLocalEcho(ms = 650, stateMs = 240) {
+  function prunePeers() {
+    const now = Date.now();
+    for (const [pid, info] of peers) {
+      if (now - info.seenAt > 40000) peers.delete(pid);
+    }
+  }
+
+  function onlineDeviceCount() {
+    if (!active) return 0;
+    prunePeers();
+    return Math.max(1 + peers.size, apiPeerCount || 1);
+  }
+
+  function displayedDriftMs() {
+    if (!active || !roomState || !roomState.playing) return 0;
+    if (roomState.senderId !== clientId) return latestDriftMs;
+    // 如果本机是广播主控端，展示跟随端上报的真实对齐误差
+    let maxFollowerDrift = null;
+    const now = Date.now();
+    for (const info of peers.values()) {
+      if (now - info.seenAt < 25000 && Number.isFinite(info.driftMs)) {
+        if (maxFollowerDrift === null || Math.abs(info.driftMs) > Math.abs(maxFollowerDrift)) {
+          maxFollowerDrift = info.driftMs;
+        }
+      }
+    }
+    return maxFollowerDrift !== null ? maxFollowerDrift : latestDriftMs;
+  }
+
+  function emitUI() {
+    adapter.onStatusChange?.({
+      active,
+      room,
+      wsConnected,
+      devices: onlineDeviceCount(),
+      driftMs: displayedDriftMs(),
+      gliding: appliedRate !== 1,
+      needsAudioUnlock,
+      roomState,
+    });
+  }
+
+  function setRateOnce(nextRate) {
+    const clean = Number.isFinite(nextRate) ? Number(nextRate.toFixed(3)) : 1;
+    if (Math.abs(appliedRate - clean) < 0.001) return;
+    appliedRate = clean;
+    lastRateChangeAt = performance.now();
+    adapter.setPlaybackRate(clean);
+  }
+
+  function isNewerState(incoming, current) {
+    if (!incoming || incoming.room !== room || !adapter.hasSong(incoming.file)) return false;
+    if (Math.abs(utcNow() - (incoming.updatedAt || incoming.anchorTimeMs || 0)) > 12 * 3600 * 1000) return false;
+    if (!current) return true;
+    if (incoming.seq !== current.seq) return incoming.seq > current.seq;
+    return (incoming.updatedAt || 0) > (current.updatedAt || 0) + 40;
+  }
+
+  function suppressLocalEcho(ms = 750, stateMs = 250) {
     const now = performance.now();
     suppressUntil = Math.max(suppressUntil, now + ms);
     suppressStateUntil = Math.max(suppressStateUntil, now + stateMs);
   }
 
+  function clearBurstTimers() {
+    while (burstTimers.length) clearTimeout(burstTimers.pop());
+  }
+
+  function triggerPeerPingBurst() {
+    clearBurstTimers();
+    for (const delay of [80, 260, 550, 1050, 1850]) {
+      burstTimers.push(setTimeout(() => {
+        if (active && wsConnected) sendPeerPing();
+      }, delay));
+    }
+  }
+
   function applyRoomStateImmediate(incoming, { forceSeek = false } = {}) {
     if (!active || !incoming) return;
+    const prevFile = roomState?.file;
     localSeq = Math.max(localSeq, incoming.seq || 0);
     roomState = incoming;
     clearTimeout(joinDecisionTimer);
     joinDecisionTimer = 0;
 
+    // 仅在周期心跳到来且本机已在播放同一首歌时：只刷新时间锚点供 PLL 平滑参考，绝不强行打断音频流重做 seek！
     const snap = adapter.getSnapshot();
+    if (incoming.action === 'heartbeat' && snap.file === incoming.file && Boolean(snap.playing) === Boolean(incoming.playing)) {
+      emitUI();
+      return;
+    }
+
     const targetPos = computeTargetPos(incoming, snap.file === incoming.file ? snap.duration : 0);
     lastBroadcastTrack = incoming.file;
     lastBroadcastPlaying = incoming.playing;
-    lastExpectedPos = targetPos;
-    lastExpectedAt = performance.now();
+    setRateOnce(1);
 
-    suppressLocalEcho(800, 260);
+    if (snap.file !== incoming.file || prevFile !== incoming.file) {
+      lastTrackSwitchAt = performance.now();
+    }
+    if (forceSeek) {
+      lastHardSeekAt = performance.now();
+    }
+
+    suppressLocalEcho(900, 260);
     const result = adapter.applyRemote({
       file: incoming.file,
       playing: incoming.playing,
@@ -1441,7 +1531,12 @@ function createMultiDeviceSync(adapter) {
     onStatus(isUp) {
       wsConnected = isUp;
       if (isUp && active) {
-        sendPeerPing();
+        mesh.publish(ctlTopic(), { type: 'hello', from: clientId, t0: Date.now() }, false);
+        triggerPeerPingBurst();
+        // 若本机在 WebSocket 握手完成前已作为主控端生成了初始状态，连接就绪后立即补推一次保留快照
+        if (roomState && roomState.senderId === clientId) {
+          broadcastLocalSnapshot({ action: 'heartbeat' });
+        }
       }
       emitUI();
     },
@@ -1449,16 +1544,21 @@ function createMultiDeviceSync(adapter) {
       if (!active || !msg || typeof msg !== 'object') return;
       if (topic === stateTopic()) {
         if (msg.senderId === clientId && !retained) return;
+        if (msg.senderId && msg.senderId !== clientId) {
+          const p = getOrCreatePeer(msg.senderId);
+          p.seenAt = Date.now();
+          if (p.ntp.count < 3) triggerPeerPingBurst();
+        }
         if (isNewerState(msg, roomState)) {
-          applyRoomStateImmediate(msg, { forceSeek: true });
+          applyRoomStateImmediate(msg, { forceSeek: msg.action !== 'heartbeat' });
         }
         return;
       }
       if (topic === ctlTopic()) {
         if (!msg.from || msg.from === clientId) return;
-        const existing = peerOffsets.get(msg.from) || { offset: 0, rtt: Infinity, seenAt: 0 };
-        existing.seenAt = Date.now();
-        peerOffsets.set(msg.from, existing);
+        const peer = getOrCreatePeer(msg.from);
+        peer.seenAt = Date.now();
+        if (Number.isFinite(msg.driftMs)) peer.driftMs = msg.driftMs;
 
         if (msg.type === 'ping') {
           mesh.publish(ctlTopic(), {
@@ -1467,22 +1567,19 @@ function createMultiDeviceSync(adapter) {
             to: msg.from,
             t0: msg.t0,
             tPeer: Date.now(),
+            driftMs: roomState?.senderId !== clientId ? latestDriftMs : undefined,
           }, false);
           emitUI();
         } else if (msg.type === 'pong' && msg.to === clientId && Number.isFinite(msg.t0) && Number.isFinite(msg.tPeer)) {
           const t1 = Date.now();
           const rtt = Math.max(0, t1 - msg.t0);
-          if (rtt <= existing.rtt + 30) {
-            existing.rtt = Math.min(existing.rtt, rtt);
-            existing.offset = msg.tPeer - (msg.t0 + t1) / 2;
-          }
-          peerOffsets.set(msg.from, existing);
+          peer.ntp.add(rtt, msg.tPeer - (msg.t0 + t1) / 2);
           emitUI();
         } else if (msg.type === 'bye') {
-          peerOffsets.delete(msg.from);
+          peers.delete(msg.from);
           emitUI();
         } else if (msg.type === 'hello') {
-          sendPeerPing();
+          triggerPeerPingBurst();
           emitUI();
         }
       }
@@ -1491,7 +1588,12 @@ function createMultiDeviceSync(adapter) {
 
   function sendPeerPing() {
     if (!active) return;
-    mesh.publish(ctlTopic(), { type: 'ping', from: clientId, t0: Date.now() }, false);
+    mesh.publish(ctlTopic(), {
+      type: 'ping',
+      from: clientId,
+      t0: Date.now(),
+      driftMs: roomState && roomState.senderId !== clientId ? latestDriftMs : undefined,
+    }, false);
   }
 
   async function syncWithApi(postState = null, { force = false, leave = false } = {}) {
@@ -1511,19 +1613,12 @@ function createMultiDeviceSync(adapter) {
       if (!res.ok) return null;
       const data = await res.json();
       const rtt = t1 - t0;
-      if (Number.isFinite(data?.serverNow) && rtt < 2500) {
-        if (rtt <= bestClockRtt + 25) {
-          bestClockRtt = Math.min(bestClockRtt, rtt);
-          clockOffsetMs = data.serverNow - (t0 + t1) / 2;
-        } else if (bestClockRtt < Infinity) {
-          // 平滑微调防止时钟漂移
-          const sampleOffset = data.serverNow - (t0 + t1) / 2;
-          clockOffsetMs = clockOffsetMs * 0.8 + sampleOffset * 0.2;
-        }
+      if (Number.isFinite(data?.serverNow)) {
+        serverClock.add(rtt, data.serverNow - (t0 + t1) / 2);
       }
       if (Number.isFinite(data?.peerCount)) apiPeerCount = data.peerCount;
       if (active && !leave && data?.state && isNewerState(data.state, roomState)) {
-        applyRoomStateImmediate(data.state, { forceSeek: true });
+        applyRoomStateImmediate(data.state, { forceSeek: data.state.action !== 'heartbeat' });
       }
       emitUI();
       return data;
@@ -1532,42 +1627,48 @@ function createMultiDeviceSync(adapter) {
     }
   }
 
-  async function calibrateClockBurst() {
-    for (let i = 0; i < 3; i++) {
+  async function initialApiBootstrap() {
+    for (let i = 0; i < 2; i++) {
       if (!active) return;
       await syncWithApi();
-      if (bestClockRtt <= 90) break;
-      await new Promise(r => setTimeout(r, 140));
+      if (serverClock.bestRtt <= 120 || wsConnected) break;
+      await new Promise(r => setTimeout(r, 150));
     }
   }
 
-  function broadcastLocalSnapshot({ force = false } = {}) {
+  function broadcastLocalSnapshot({ force = false, action = 'change' } = {}) {
     if (!active) return false;
     const snap = adapter.getSnapshot();
     if (!snap.file) return false;
-    const now = roomNow();
+    const localNow = Date.now();
+    const sharedNow = utcNow();
     localSeq = Math.max(localSeq, roomState?.seq || 0) + 1;
     const nextState = {
       v: 1,
       room,
       seq: localSeq,
-      updatedAt: Math.round(now),
+      action,
+      updatedAt: Math.round(sharedNow),
       senderId: clientId,
       file: snap.file,
       playing: Boolean(snap.playing),
       anchorPos: Math.max(0, Number.isFinite(snap.currentTime) ? snap.currentTime : 0),
-      anchorTimeMs: Math.round(now),
+      anchorTimeMs: Math.round(sharedNow),
+      senderAnchorMs: localNow,
       repeatOne: Boolean(snap.repeatOne),
     };
     roomState = nextState;
     lastBroadcastTrack = nextState.file;
     lastBroadcastPlaying = nextState.playing;
-    lastExpectedPos = nextState.anchorPos;
-    lastExpectedAt = performance.now();
+    latestDriftMs = 0;
+    setRateOnce(1);
 
     mesh.publish(stateTopic(), nextState, true);
     try { broadcastChannel?.postMessage({ type: 'state', state: nextState }); } catch {}
-    syncWithApi(nextState, { force });
+    // WebSocket 已连上时仅在显式操作（非心跳）时异步备份一次 /api/sync，避免高频跨境 HTTP 请求抢占 5G 音频带宽
+    if (!wsConnected || action !== 'heartbeat') {
+      syncWithApi(nextState, { force });
+    }
     emitUI();
     return true;
   }
@@ -1576,39 +1677,37 @@ function createMultiDeviceSync(adapter) {
     if (!active || !roomState) return;
     const snap = adapter.getSnapshot();
 
-    // 1. 曲目尚未对齐时切换曲目
     if (snap.file !== roomState.file) {
       applyRoomStateImmediate(roomState, { forceSeek: true });
       return;
     }
 
     if (snap.repeatOne !== roomState.repeatOne) {
-      suppressLocalEcho(500);
+      suppressLocalEcho(500, 220);
       adapter.setRepeatOne?.(roomState.repeatOne);
     }
 
     const targetPos = computeTargetPos(roomState, snap.duration);
 
-    // 2. 房间处于暂停态
     if (!roomState.playing) {
       latestDriftMs = 0;
-      adapter.setPlaybackRate(1);
+      setRateOnce(1);
       if (snap.playing) {
-        suppressLocalEcho(900);
+        suppressLocalEcho(800, 260);
         adapter.pause();
       }
-      if (!snap.busy && Math.abs((snap.currentTime || 0) - targetPos) > 0.35) {
-        suppressLocalEcho(900);
+      if (!snap.busy && !snap.loading && Math.abs((snap.currentTime || 0) - targetPos) > 0.35) {
+        suppressLocalEcho(800, 260);
         adapter.seek(targetPos, false, true);
       }
       emitUI();
       return;
     }
 
-    // 3. 房间处于播放态，而本机尚未出声
     if (!snap.playing) {
       if (!needsAudioUnlock && !snap.loading && !snap.busy) {
-        suppressLocalEcho(1300);
+        suppressLocalEcho(1200, 320);
+        lastHardSeekAt = performance.now();
         const res = adapter.playAt(targetPos);
         if (res && typeof res.then === 'function') {
           res.then(ok => {
@@ -1622,7 +1721,14 @@ function createMultiDeviceSync(adapter) {
       return;
     }
 
-    // 唱针正在起落或流正在缓冲时不干扰物理动作
+    // 如果本机本身就是当前这次播放状态的广播源，本机硬件时钟即权威基准，绝不自己追自己！
+    if (roomState.senderId === clientId) {
+      latestDriftMs = 0;
+      setRateOnce(1);
+      emitUI();
+      return;
+    }
+
     if (!snap.audible || snap.busy || snap.loading) return;
 
     let drift = targetPos - (snap.currentTime || 0);
@@ -1631,23 +1737,41 @@ function createMultiDeviceSync(adapter) {
       else if (drift < -snap.duration / 2) drift += snap.duration;
     }
     latestDriftMs = Math.round(drift * 1000);
-
     const absDrift = Math.abs(drift);
-    if (absDrift <= 0.030) {
-      // 30ms 哈斯融合区内：完全锁相，恢复原速 1.000x
-      adapter.setPlaybackRate(1);
-    } else if (absDrift <= 1.85) {
-      // 30ms ~ 1.85s：平滑无感变速追赶（±4.5%，保持原音高，不抬唱针、不断音）
-      const nudge = Math.max(-0.045, Math.min(0.045, drift * 0.15));
-      adapter.setPlaybackRate(Number((1 + nudge).toFixed(4)));
-    } else {
-      // >1.85s 大跨度偏差：原地无感校准磁头/进度并恢复 1.0x
-      adapter.setPlaybackRate(1);
-      suppressLocalEcho(1200);
-      adapter.seek(targetPos, true, absDrift <= 5.5);
+    const now = performance.now();
+
+    // 1. 超过 2.6 秒的大偏差：仅在距离上次切歌/硬跳超过 3.5 秒冷却期后才执行一次硬校准（彻底杜绝 5G 缓冲死循环重跳！）
+    if (absDrift > 2.6) {
+      if (now - lastHardSeekAt > 3500 && now - lastTrackSwitchAt > 2800) {
+        lastHardSeekAt = now;
+        setRateOnce(1);
+        suppressLocalEcho(1100, 300);
+        // 预留 70ms 解码缓冲提前量，跳跃完成后一步到位
+        adapter.seek(targetPos + 0.07, true, absDrift <= 6.0);
+      }
+      emitUI();
+      return;
     }
-    lastExpectedPos = targetPos;
-    lastExpectedAt = performance.now();
+
+    // 2. 单步迟滞变速锁相（iOS AVPlayer 零卡顿核心）：
+    // - 原速 1.0x 下：误差 <= 55ms 完全不动；超出 55ms 时一次性挂入固定档位（±2% 或 ±4%），中途绝不反复改写 playbackRate
+    // - 追帧档位下：一路平滑滑行直到误差收窄进 <= 18ms（或越过 0 点），一次性切回 1.0x 原速锁死！
+    if (appliedRate === 1) {
+      if (absDrift > 0.055) {
+        const step = absDrift > 0.18 ? 0.04 : 0.022;
+        setRateOnce(drift > 0 ? 1 + step : 1 - step);
+      }
+    } else {
+      const crossedZero = (appliedRate > 1 && drift <= 0.014) || (appliedRate < 1 && drift >= -0.014);
+      if (absDrift <= 0.018 || crossedZero) {
+        setRateOnce(1);
+      } else if (now - lastRateChangeAt > 2400) {
+        // 超过 2.4 秒仍相差较大时才允许换一次快慢档，绝不每帧改写
+        const desiredStep = absDrift > 0.18 ? 0.04 : 0.022;
+        const desiredRate = drift > 0 ? 1 + desiredStep : 1 - desiredStep;
+        if (Math.abs(desiredRate - appliedRate) > 0.01) setRateOnce(desiredRate);
+      }
+    }
     emitUI();
   }
 
@@ -1659,50 +1783,50 @@ function createMultiDeviceSync(adapter) {
           if (!active) return;
           const st = event.data?.state;
           if (st && st.senderId !== clientId && isNewerState(st, roomState)) {
-            applyRoomStateImmediate(st, { forceSeek: true });
+            applyRoomStateImmediate(st, { forceSeek: st.action !== 'heartbeat' });
           }
         };
       } catch {}
     }
     mesh.start();
-    calibrateClockBurst().then(() => {
-      if (!active) return;
-      mesh.publish(ctlTopic(), { type: 'hello', from: clientId, t0: Date.now() }, false);
-    });
+    initialApiBootstrap();
 
     clearInterval(pllTimer);
-    pllTimer = setInterval(runPllTick, 450);
+    pllTimer = setInterval(runPllTick, 300);
 
     clearInterval(pollTimer);
     pollTimer = setInterval(() => {
       if (!active) return;
-      // WebSocket 在线时低频保活对时；离线/纯局域网时高频轮询同源 /api/sync
-      syncWithApi();
-      if (wsConnected) sendPeerPing();
-    }, 3200);
+      if (wsConnected) {
+        // WebSocket 已连通时只发极轻量 WebSocket 对等对时帧，完全不轮询 HTTP 接口，省流且零抖动
+        sendPeerPing();
+      } else {
+        // 仅在离线局域网（无外网 WebSocket）时轮询本地 /api/sync
+        syncWithApi();
+      }
+    }, 5000);
 
     clearInterval(heartbeatTimer);
     heartbeatTimer = setInterval(() => {
       if (!active || !roomState) return;
-      // 当前主控设备每 8 秒刷新一次权威时间锚点，确保新加入设备秒级对齐
       if (roomState.senderId === clientId && roomState.playing) {
         const snap = adapter.getSnapshot();
         if (snap.file === roomState.file && snap.playing && snap.audible) {
-          broadcastLocalSnapshot();
+          broadcastLocalSnapshot({ action: 'heartbeat' });
         }
       }
-    }, 8000);
+    }, 12000);
 
-    // 智能入会仲裁：若房间里已有其他设备正在播放，自动跟随房间；否则若本机正在放歌，380ms 后将本机进度作为房间广播源
     clearTimeout(joinDecisionTimer);
     joinDecisionTimer = setTimeout(() => {
       if (!active || roomState) return;
       const snap = adapter.getSnapshot();
-      if (snap.file) broadcastLocalSnapshot();
-    }, 420);
+      if (snap.file) broadcastLocalSnapshot({ action: 'init' });
+    }, 450);
   }
 
   function closeChannels() {
+    clearBurstTimers();
     clearTimeout(joinDecisionTimer);
     clearInterval(pllTimer);
     clearInterval(pollTimer);
@@ -1713,17 +1837,23 @@ function createMultiDeviceSync(adapter) {
     syncWithApi(null, { leave: true });
     try { broadcastChannel?.close(); } catch {}
     broadcastChannel = null;
-    adapter.setPlaybackRate(1);
+    setRateOnce(1);
     wsConnected = false;
     needsAudioUnlock = false;
     latestDriftMs = 0;
-    peerOffsets.clear();
+    peers.clear();
+    serverClock.reset();
     apiPeerCount = 0;
   }
 
   return {
     isActive: () => active,
     getRoom: () => room,
+    // 供手机/电脑在音频流首包下载完成（loadedmetadata / canplay）那一刻实时获取最新目标秒数，抵消 5G 首包加载耗时
+    getLivePosition(file, duration = 0) {
+      if (!active || !roomState || roomState.file !== file) return null;
+      return computeTargetPos(roomState, duration);
+    },
     enable({ userGesture = false } = {}) {
       if (userGesture) {
         needsAudioUnlock = false;
@@ -1768,15 +1898,17 @@ function createMultiDeviceSync(adapter) {
       if (changed) {
         mesh.publish(ctlTopic(), { type: 'bye', from: clientId }, false);
         roomState = null;
-        peerOffsets.clear();
+        peers.clear();
         apiPeerCount = 0;
+        setRateOnce(1);
         mesh.resubscribe();
         syncWithApi();
         mesh.publish(ctlTopic(), { type: 'hello', from: clientId, t0: Date.now() }, false);
+        triggerPeerPingBurst();
         clearTimeout(joinDecisionTimer);
         joinDecisionTimer = setTimeout(() => {
-          if (active && !roomState && adapter.getSnapshot().file) broadcastLocalSnapshot();
-        }, 420);
+          if (active && !roomState && adapter.getSnapshot().file) broadcastLocalSnapshot({ action: 'init' });
+        }, 450);
       }
       emitUI();
       return room;
@@ -1787,7 +1919,7 @@ function createMultiDeviceSync(adapter) {
         adapter.unlockAudio?.();
       }
       if (!active) this.enable({ userGesture });
-      return broadcastLocalSnapshot({ force: true });
+      return broadcastLocalSnapshot({ force: true, action: 'push' });
     },
     unlockAndJoin() {
       needsAudioUnlock = false;
@@ -1813,18 +1945,8 @@ function createMultiDeviceSync(adapter) {
         return;
       }
 
-      if (reason === 'timeupdate') {
-        // 检测用户原生进度条拖动（超出预期推进 >1.4s 才广播，防止常规走表刷屏）
-        if (!snap.audible || snap.busy || snap.loading) return;
-        const dt = Math.max(0, (performance.now() - lastExpectedAt) / 1000);
-        const expected = lastExpectedPos + (lastBroadcastPlaying ? dt : 0);
-        if (Math.abs((snap.currentTime || 0) - expected) < 1.45) return;
-      } else if (reason === 'state') {
-        if (snap.file === lastBroadcastTrack && Boolean(snap.playing) === lastBroadcastPlaying) return;
-      }
-
-      adapter.setPlaybackRate(1);
-      broadcastLocalSnapshot();
+      setRateOnce(1);
+      broadcastLocalSnapshot({ action: reason });
     },
     shareUrl() {
       const u = new URL(location.href);
@@ -1848,7 +1970,17 @@ let audioQuality = preferences.get().quality;
 qualityControl.value = audioQuality;
 const originalAudioRevisions = new Map([['jiang-nan-dj-lin-jun-jie.m4a', 'faststart1'], ['qing-ge-dj-liang-jing-ru.m4a', 'faststart1']]);
 const audioPath = song => audioQuality === 'original' ? `${song.file}${originalAudioRevisions.has(song.file) ? `?v=${originalAudioRevisions.get(song.file)}` : ''}` : `streams/${song.file.replace(/\.(?:mp3|m4a)$/i, '.m4a')}?v=${STREAM_REVISION}`;
-const playbackSong = song => ({...song, repeatOne:preferences.get().repeatOne, startAt:preferences.get().file === song.file ? preferences.get().position : 0, audioFile:audioPath(song), detailsFile:`details/${song.file.replace(/\.(?:mp3|m4a)$/i, '.json')}?v=${STREAM_REVISION}`});
+const playbackSong = song => ({
+  ...song,
+  repeatOne: preferences.get().repeatOne,
+  startAt: preferences.get().file === song.file ? preferences.get().position : 0,
+  liveStartAt: dur => {
+    const live = multiSync?.isActive() ? multiSync.getLivePosition(song.file, dur) : null;
+    return Number.isFinite(live) ? live + 1.05 : null;
+  },
+  audioFile: audioPath(song),
+  detailsFile: `details/${song.file.replace(/\.(?:mp3|m4a)$/i, '.json')}?v=${STREAM_REVISION}`,
+});
 
 // Manifest order records addition order, including older entries without timestamps.
 const additionOrder = new Map(addedSongs.map((song, index) => [song.file, index]));
@@ -2086,7 +2218,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false, fro
   if (!restore && !fromSync) multiSync?.notifyLocalAction('track-manual');
   try {
     if (desktopPlayer) { desktopPlayer.select(playbackSong(song), {autoplay: !restore}); return; }
-    desktopModule ||= import('./vinyl-desktop.js?v=eeb6cbd18e28');
+    desktopModule ||= import('./vinyl-desktop.js?v=e2a0fbaea3e9');
     let loadTimer;
     const {createVinylPlayer} = await Promise.race([desktopModule, new Promise((_, reject) => {
       loadTimer = setTimeout(() => reject(Error('播放器加载超时，请重试')), 30000);
@@ -2301,28 +2433,34 @@ function loadMobileSource(position, autoplay, retry = 0) {
   if (autoplay) return playMobile();
   return Promise.resolve(true);
 }
-function updateMobilePositionState() {
+let mobileLastPositionSync = 0;
+let programmaticMobileSeek = false;
+function updateMobilePositionState(force = false) {
   if (!mobileSong || !('mediaSession' in navigator)) return;
   if (!Number.isFinite(media.duration) || media.duration <= 0) return;
+  const now = performance.now();
+  if (!force && now - mobileLastPositionSync < 5000) return;
+  mobileLastPositionSync = now;
   const pos = Math.max(0, Math.min(media.duration, Number.isFinite(media.currentTime) ? media.currentTime : 0));
   const rate = Number.isFinite(media.playbackRate) && media.playbackRate > 0 ? media.playbackRate : 1;
   try { navigator.mediaSession.setPositionState?.({duration: media.duration, playbackRate: rate, position: pos}); } catch {}
 }
-function seekMobileTo(seconds) {
+function seekMobileTo(seconds, {fromSync = false} = {}) {
   if (!mobileSong || !Number.isFinite(Number(seconds))) return;
   if (!media.getAttribute('src')) {
     loadMobileSource(Math.max(0, Number(seconds)), true);
     return;
   }
   if (!Number.isFinite(media.duration) || media.duration <= 0) return;
-  media.currentTime = Math.max(0, Math.min(media.duration, Number(seconds)));
-  updateMobilePositionState();
+  if (fromSync) programmaticMobileSeek = true;
+  media.currentTime = Math.max(0, Math.min(media.duration - 0.05, Number(seconds)));
+  updateMobilePositionState(true);
 }
 function selectMobileSong(song, autoplay = true, {fromSync = false, startPosition = null} = {}) {
   if (mobileSong === song) {
     if (Number.isFinite(startPosition) && startPosition >= 0) {
       if (!media.getAttribute('src') || media.error) return loadMobileSource(startPosition, autoplay);
-      seekMobileTo(startPosition);
+      seekMobileTo(startPosition, {fromSync});
     }
     if (autoplay && media.error) return loadMobileSource(pendingSeek || media.currentTime || 0, true);
     if (autoplay) return playMobile();
@@ -2382,28 +2520,33 @@ function selectMobileSong(song, autoplay = true, {fromSync = false, startPositio
 }
 media.addEventListener('loadedmetadata', () => {
   if (!mobileSong || media.dataset.syncWarm === 'true') return;
-  if (pendingSeek && Number.isFinite(media.duration))
-    media.currentTime = Math.min(pendingSeek, Math.max(0, media.duration - .1));
+  // 5G 网络下音频首包到达可能已耗时 0.5~2s：在元数据就绪瞬间实时重取当前最新同播秒数，一步贴合免重跳
+  const livePos = multiSync?.isActive() ? multiSync.getLivePosition(mobileSong.file, media.duration) : null;
+  const target = Number.isFinite(livePos) ? livePos + 0.06 : pendingSeek;
+  if (target > 0 && Number.isFinite(media.duration)) {
+    programmaticMobileSeek = true;
+    media.currentTime = Math.min(target, Math.max(0, media.duration - .1));
+  }
   pendingSeek = 0;
   bindMobileMediaSession();
-  updateMobilePositionState();
+  updateMobilePositionState(true);
 });
-media.addEventListener('durationchange', updateMobilePositionState);
-media.addEventListener('ratechange', updateMobilePositionState);
+media.addEventListener('durationchange', () => updateMobilePositionState(true));
 media.addEventListener('timeupdate', () => {
   if (!mobileSong || media.dataset.syncWarm === 'true') return;
-  saveMobilePosition(false); updateMobilePositionState();
-  multiSync?.notifyLocalAction('timeupdate');
+  saveMobilePosition(false); updateMobilePositionState(false);
 });
 media.addEventListener('seeked', () => {
   if (!mobileSong || media.dataset.syncWarm === 'true') return;
-  saveMobilePosition(true); updateMobilePositionState();
-  if (!pendingSeek) multiSync?.notifyLocalAction('seek');
+  const wasProgrammatic = programmaticMobileSeek;
+  programmaticMobileSeek = false;
+  saveMobilePosition(true); updateMobilePositionState(true);
+  if (!wasProgrammatic && !pendingSeek) multiSync?.notifyLocalAction('seek');
 });
 media.addEventListener('pause', () => {
   if (!mobileSong || media.dataset.syncWarm === 'true') return;
   stopMobileWatchdog();
-  saveMobilePosition(true); syncMobileRow(); updateMobilePositionState();
+  saveMobilePosition(true); syncMobileRow(); updateMobilePositionState(true);
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'paused'; } catch {}
   if (!media.ended) multiSync?.notifyLocalAction('state');
 });
@@ -2422,7 +2565,7 @@ media.addEventListener('playing', () => {
   startMobileWatchdog();
   syncMobileRow();
   bindMobileMediaSession();
-  updateMobilePositionState();
+  updateMobilePositionState(true);
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'playing'; } catch {}
   multiSync?.notifyLocalAction('state');
 });
@@ -3179,23 +3322,23 @@ multiSync = createMultiDeviceSync({
   },
   seek(seconds, resume = true, silent = true) {
     if (flowLayout.matches) {
-      seekMobileTo(seconds);
+      seekMobileTo(seconds, {fromSync: true});
       if (resume && media.paused) playMobile();
     } else if (desktopPlayer) {
       if (silent) desktopPlayer.seekSilent(seconds, resume);
-      else desktopPlayer.seekTo(seconds);
+      else desktopPlayer.seekTo(seconds, {fromSync: true});
     }
   },
   playAt(seconds) {
     if (flowLayout.matches) {
       if (!mobileSong) return Promise.resolve(false);
       if (!media.getAttribute('src')) return loadMobileSource(Math.max(0, seconds), true);
-      if (Math.abs((media.currentTime || 0) - seconds) > 0.35) seekMobileTo(seconds);
+      if (Math.abs((media.currentTime || 0) - seconds) > 0.35) seekMobileTo(seconds, {fromSync: true});
       return playMobile();
     }
     if (desktopPlayer) {
       const snap = desktopPlayer.getSnapshot();
-      if (Math.abs((snap.currentTime || 0) - seconds) > 0.45) desktopPlayer.seekTo(seconds + 0.9);
+      if (Math.abs((snap.currentTime || 0) - seconds) > 0.45) desktopPlayer.seekTo(seconds + 0.9, {fromSync: true});
       desktopPlayer.play();
       return Promise.resolve(true);
     }
@@ -3225,34 +3368,34 @@ multiSync = createMultiDeviceSync({
       if (mobileSong?.file !== song.file) {
         return selectMobileSong(song, playing, {fromSync: true, startPosition: Math.max(0, position)});
       }
-      if (forceSeek && Math.abs((pendingSeek || media.currentTime || 0) - position) > 0.4) {
+      if (forceSeek && Math.abs((pendingSeek || media.currentTime || 0) - position) > 1.8) {
         if (!media.getAttribute('src')) return loadMobileSource(Math.max(0, position), playing);
-        seekMobileTo(position);
+        seekMobileTo(position, {fromSync: true});
       }
       if (playing && media.paused) return playMobile();
       if (!playing && !media.paused) media.pause();
       return Promise.resolve(true);
     }
 
-    // 桌面黑胶模式：首次落针预补偿约 1.1s 唱臂下降时间，落针后由 PLL 锁相环追至 <25ms
+    // 桌面黑胶模式：首次落针在 loadedmetadata 实时补偿 1.05s 唱臂下降时间，落针后由 PLL 锁相环追至 <20ms
     const coldStart = !desktopPlayer || songs[activeIndex]?.file !== song.file;
-    const leadPos = Math.max(0, playing && coldStart ? position + 1.1 : position);
+    const leadPos = Math.max(0, playing && coldStart ? position + 1.05 : position);
     if (coldStart) {
       preferences.update({file: song.file, position: leadPos});
       selectDesktopSong(song, {restore: !playing, navigation: true, fromSync: true});
       return Promise.resolve(true);
     }
     const snap = desktopPlayer.getSnapshot();
-    if (forceSeek && Math.abs((snap.currentTime || 0) - position) > 0.45) {
+    if (forceSeek && Math.abs((snap.currentTime || 0) - position) > 1.8) {
       const delta = Math.abs((snap.currentTime || 0) - position);
       if (playing && snap.audible && delta <= 5.5) desktopPlayer.seekSilent(position, true);
-      else desktopPlayer.seekTo(playing ? position + 0.85 : position);
+      else desktopPlayer.seekTo(playing ? position + 0.85 : position, {fromSync: true});
     }
     if (playing && !snap.playing) desktopPlayer.play();
     else if (!playing && snap.playing) desktopPlayer.pause();
     return Promise.resolve(true);
   },
-  onStatusChange({active, room, wsConnected, devices, driftMs, needsAudioUnlock, roomState}) {
+  onStatusChange({active, room, wsConnected, devices, driftMs, gliding, needsAudioUnlock, roomState}) {
     document.querySelectorAll('.sync-button').forEach(btn => {
       btn.setAttribute('aria-pressed', String(active));
       const dot = btn.querySelector('.sync-live-dot');
@@ -3275,7 +3418,10 @@ multiSync = createMultiDeviceSync({
           : '';
         const linkTag = wsConnected ? '实时通道已连' : '局域/同源同步中';
         const peerTag = devices >= 2 ? `${devices} 台设备在线` : '等待另一台设备点开同播…';
-        const driftTag = devices >= 2 && roomState?.playing ? ` · 误差 ${Math.abs(driftMs)}ms` : '';
+        const absErr = Math.abs(driftMs);
+        const driftTag = devices >= 2 && roomState?.playing
+          ? (gliding || absErr > 55 ? ` · 微调贴合中 ${absErr}ms` : ` · 已对齐 ${absErr}ms`)
+          : '';
         const trackTag = songTitle ? ` · 《${songTitle}》` : '';
         syncStatusEl.textContent = `${peerTag}（${linkTag}${driftTag}）${trackTag}`;
       }

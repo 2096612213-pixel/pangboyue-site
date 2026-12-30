@@ -14,7 +14,17 @@ let audioQuality = preferences.get().quality;
 qualityControl.value = audioQuality;
 const originalAudioRevisions = new Map([['jiang-nan-dj-lin-jun-jie.m4a', 'faststart1'], ['qing-ge-dj-liang-jing-ru.m4a', 'faststart1']]);
 const audioPath = song => audioQuality === 'original' ? `${song.file}${originalAudioRevisions.has(song.file) ? `?v=${originalAudioRevisions.get(song.file)}` : ''}` : `streams/${song.file.replace(/\.(?:mp3|m4a)$/i, '.m4a')}?v=${STREAM_REVISION}`;
-const playbackSong = song => ({...song, repeatOne:preferences.get().repeatOne, startAt:preferences.get().file === song.file ? preferences.get().position : 0, audioFile:audioPath(song), detailsFile:`details/${song.file.replace(/\.(?:mp3|m4a)$/i, '.json')}?v=${STREAM_REVISION}`});
+const playbackSong = song => ({
+  ...song,
+  repeatOne: preferences.get().repeatOne,
+  startAt: preferences.get().file === song.file ? preferences.get().position : 0,
+  liveStartAt: dur => {
+    const live = multiSync?.isActive() ? multiSync.getLivePosition(song.file, dur) : null;
+    return Number.isFinite(live) ? live + 1.05 : null;
+  },
+  audioFile: audioPath(song),
+  detailsFile: `details/${song.file.replace(/\.(?:mp3|m4a)$/i, '.json')}?v=${STREAM_REVISION}`,
+});
 
 // Manifest order records addition order, including older entries without timestamps.
 const additionOrder = new Map(addedSongs.map((song, index) => [song.file, index]));
@@ -252,7 +262,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false, fro
   if (!restore && !fromSync) multiSync?.notifyLocalAction('track-manual');
   try {
     if (desktopPlayer) { desktopPlayer.select(playbackSong(song), {autoplay: !restore}); return; }
-    desktopModule ||= import('./vinyl-desktop.js?v=eeb6cbd18e28');
+    desktopModule ||= import('./vinyl-desktop.js?v=e2a0fbaea3e9');
     let loadTimer;
     const {createVinylPlayer} = await Promise.race([desktopModule, new Promise((_, reject) => {
       loadTimer = setTimeout(() => reject(Error('播放器加载超时，请重试')), 30000);
@@ -467,28 +477,34 @@ function loadMobileSource(position, autoplay, retry = 0) {
   if (autoplay) return playMobile();
   return Promise.resolve(true);
 }
-function updateMobilePositionState() {
+let mobileLastPositionSync = 0;
+let programmaticMobileSeek = false;
+function updateMobilePositionState(force = false) {
   if (!mobileSong || !('mediaSession' in navigator)) return;
   if (!Number.isFinite(media.duration) || media.duration <= 0) return;
+  const now = performance.now();
+  if (!force && now - mobileLastPositionSync < 5000) return;
+  mobileLastPositionSync = now;
   const pos = Math.max(0, Math.min(media.duration, Number.isFinite(media.currentTime) ? media.currentTime : 0));
   const rate = Number.isFinite(media.playbackRate) && media.playbackRate > 0 ? media.playbackRate : 1;
   try { navigator.mediaSession.setPositionState?.({duration: media.duration, playbackRate: rate, position: pos}); } catch {}
 }
-function seekMobileTo(seconds) {
+function seekMobileTo(seconds, {fromSync = false} = {}) {
   if (!mobileSong || !Number.isFinite(Number(seconds))) return;
   if (!media.getAttribute('src')) {
     loadMobileSource(Math.max(0, Number(seconds)), true);
     return;
   }
   if (!Number.isFinite(media.duration) || media.duration <= 0) return;
-  media.currentTime = Math.max(0, Math.min(media.duration, Number(seconds)));
-  updateMobilePositionState();
+  if (fromSync) programmaticMobileSeek = true;
+  media.currentTime = Math.max(0, Math.min(media.duration - 0.05, Number(seconds)));
+  updateMobilePositionState(true);
 }
 function selectMobileSong(song, autoplay = true, {fromSync = false, startPosition = null} = {}) {
   if (mobileSong === song) {
     if (Number.isFinite(startPosition) && startPosition >= 0) {
       if (!media.getAttribute('src') || media.error) return loadMobileSource(startPosition, autoplay);
-      seekMobileTo(startPosition);
+      seekMobileTo(startPosition, {fromSync});
     }
     if (autoplay && media.error) return loadMobileSource(pendingSeek || media.currentTime || 0, true);
     if (autoplay) return playMobile();
@@ -548,28 +564,33 @@ function selectMobileSong(song, autoplay = true, {fromSync = false, startPositio
 }
 media.addEventListener('loadedmetadata', () => {
   if (!mobileSong || media.dataset.syncWarm === 'true') return;
-  if (pendingSeek && Number.isFinite(media.duration))
-    media.currentTime = Math.min(pendingSeek, Math.max(0, media.duration - .1));
+  // 5G 网络下音频首包到达可能已耗时 0.5~2s：在元数据就绪瞬间实时重取当前最新同播秒数，一步贴合免重跳
+  const livePos = multiSync?.isActive() ? multiSync.getLivePosition(mobileSong.file, media.duration) : null;
+  const target = Number.isFinite(livePos) ? livePos + 0.06 : pendingSeek;
+  if (target > 0 && Number.isFinite(media.duration)) {
+    programmaticMobileSeek = true;
+    media.currentTime = Math.min(target, Math.max(0, media.duration - .1));
+  }
   pendingSeek = 0;
   bindMobileMediaSession();
-  updateMobilePositionState();
+  updateMobilePositionState(true);
 });
-media.addEventListener('durationchange', updateMobilePositionState);
-media.addEventListener('ratechange', updateMobilePositionState);
+media.addEventListener('durationchange', () => updateMobilePositionState(true));
 media.addEventListener('timeupdate', () => {
   if (!mobileSong || media.dataset.syncWarm === 'true') return;
-  saveMobilePosition(false); updateMobilePositionState();
-  multiSync?.notifyLocalAction('timeupdate');
+  saveMobilePosition(false); updateMobilePositionState(false);
 });
 media.addEventListener('seeked', () => {
   if (!mobileSong || media.dataset.syncWarm === 'true') return;
-  saveMobilePosition(true); updateMobilePositionState();
-  if (!pendingSeek) multiSync?.notifyLocalAction('seek');
+  const wasProgrammatic = programmaticMobileSeek;
+  programmaticMobileSeek = false;
+  saveMobilePosition(true); updateMobilePositionState(true);
+  if (!wasProgrammatic && !pendingSeek) multiSync?.notifyLocalAction('seek');
 });
 media.addEventListener('pause', () => {
   if (!mobileSong || media.dataset.syncWarm === 'true') return;
   stopMobileWatchdog();
-  saveMobilePosition(true); syncMobileRow(); updateMobilePositionState();
+  saveMobilePosition(true); syncMobileRow(); updateMobilePositionState(true);
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'paused'; } catch {}
   if (!media.ended) multiSync?.notifyLocalAction('state');
 });
@@ -588,7 +609,7 @@ media.addEventListener('playing', () => {
   startMobileWatchdog();
   syncMobileRow();
   bindMobileMediaSession();
-  updateMobilePositionState();
+  updateMobilePositionState(true);
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'playing'; } catch {}
   multiSync?.notifyLocalAction('state');
 });
@@ -1345,23 +1366,23 @@ multiSync = createMultiDeviceSync({
   },
   seek(seconds, resume = true, silent = true) {
     if (flowLayout.matches) {
-      seekMobileTo(seconds);
+      seekMobileTo(seconds, {fromSync: true});
       if (resume && media.paused) playMobile();
     } else if (desktopPlayer) {
       if (silent) desktopPlayer.seekSilent(seconds, resume);
-      else desktopPlayer.seekTo(seconds);
+      else desktopPlayer.seekTo(seconds, {fromSync: true});
     }
   },
   playAt(seconds) {
     if (flowLayout.matches) {
       if (!mobileSong) return Promise.resolve(false);
       if (!media.getAttribute('src')) return loadMobileSource(Math.max(0, seconds), true);
-      if (Math.abs((media.currentTime || 0) - seconds) > 0.35) seekMobileTo(seconds);
+      if (Math.abs((media.currentTime || 0) - seconds) > 0.35) seekMobileTo(seconds, {fromSync: true});
       return playMobile();
     }
     if (desktopPlayer) {
       const snap = desktopPlayer.getSnapshot();
-      if (Math.abs((snap.currentTime || 0) - seconds) > 0.45) desktopPlayer.seekTo(seconds + 0.9);
+      if (Math.abs((snap.currentTime || 0) - seconds) > 0.45) desktopPlayer.seekTo(seconds + 0.9, {fromSync: true});
       desktopPlayer.play();
       return Promise.resolve(true);
     }
@@ -1391,34 +1412,34 @@ multiSync = createMultiDeviceSync({
       if (mobileSong?.file !== song.file) {
         return selectMobileSong(song, playing, {fromSync: true, startPosition: Math.max(0, position)});
       }
-      if (forceSeek && Math.abs((pendingSeek || media.currentTime || 0) - position) > 0.4) {
+      if (forceSeek && Math.abs((pendingSeek || media.currentTime || 0) - position) > 1.8) {
         if (!media.getAttribute('src')) return loadMobileSource(Math.max(0, position), playing);
-        seekMobileTo(position);
+        seekMobileTo(position, {fromSync: true});
       }
       if (playing && media.paused) return playMobile();
       if (!playing && !media.paused) media.pause();
       return Promise.resolve(true);
     }
 
-    // 桌面黑胶模式：首次落针预补偿约 1.1s 唱臂下降时间，落针后由 PLL 锁相环追至 <25ms
+    // 桌面黑胶模式：首次落针在 loadedmetadata 实时补偿 1.05s 唱臂下降时间，落针后由 PLL 锁相环追至 <20ms
     const coldStart = !desktopPlayer || songs[activeIndex]?.file !== song.file;
-    const leadPos = Math.max(0, playing && coldStart ? position + 1.1 : position);
+    const leadPos = Math.max(0, playing && coldStart ? position + 1.05 : position);
     if (coldStart) {
       preferences.update({file: song.file, position: leadPos});
       selectDesktopSong(song, {restore: !playing, navigation: true, fromSync: true});
       return Promise.resolve(true);
     }
     const snap = desktopPlayer.getSnapshot();
-    if (forceSeek && Math.abs((snap.currentTime || 0) - position) > 0.45) {
+    if (forceSeek && Math.abs((snap.currentTime || 0) - position) > 1.8) {
       const delta = Math.abs((snap.currentTime || 0) - position);
       if (playing && snap.audible && delta <= 5.5) desktopPlayer.seekSilent(position, true);
-      else desktopPlayer.seekTo(playing ? position + 0.85 : position);
+      else desktopPlayer.seekTo(playing ? position + 0.85 : position, {fromSync: true});
     }
     if (playing && !snap.playing) desktopPlayer.play();
     else if (!playing && snap.playing) desktopPlayer.pause();
     return Promise.resolve(true);
   },
-  onStatusChange({active, room, wsConnected, devices, driftMs, needsAudioUnlock, roomState}) {
+  onStatusChange({active, room, wsConnected, devices, driftMs, gliding, needsAudioUnlock, roomState}) {
     document.querySelectorAll('.sync-button').forEach(btn => {
       btn.setAttribute('aria-pressed', String(active));
       const dot = btn.querySelector('.sync-live-dot');
@@ -1441,7 +1462,10 @@ multiSync = createMultiDeviceSync({
           : '';
         const linkTag = wsConnected ? '实时通道已连' : '局域/同源同步中';
         const peerTag = devices >= 2 ? `${devices} 台设备在线` : '等待另一台设备点开同播…';
-        const driftTag = devices >= 2 && roomState?.playing ? ` · 误差 ${Math.abs(driftMs)}ms` : '';
+        const absErr = Math.abs(driftMs);
+        const driftTag = devices >= 2 && roomState?.playing
+          ? (gliding || absErr > 55 ? ` · 微调贴合中 ${absErr}ms` : ` · 已对齐 ${absErr}ms`)
+          : '';
         const trackTag = songTitle ? ` · 《${songTitle}》` : '';
         syncStatusEl.textContent = `${peerTag}（${linkTag}${driftTag}）${trackTag}`;
       }

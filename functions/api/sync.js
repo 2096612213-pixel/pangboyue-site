@@ -33,17 +33,21 @@ function sanitizeState(raw, room, now) {
   const updatedAt = Number.isFinite(raw.updatedAt) && Math.abs(raw.updatedAt - now) < 86400000
     ? Math.round(raw.updatedAt)
     : now;
+  const senderAnchorMs = Number.isFinite(raw.senderAnchorMs) ? Math.round(raw.senderAnchorMs) : anchorTimeMs;
+  const action = typeof raw.action === 'string' ? raw.action.slice(0, 24) : 'change';
   const senderId = typeof raw.senderId === 'string' ? raw.senderId.slice(0, 32) : '';
   return {
     v: 1,
     room,
     seq,
+    action,
     updatedAt,
     senderId,
     file,
     playing: raw.playing === true,
     anchorPos,
     anchorTimeMs,
+    senderAnchorMs,
     repeatOne: raw.repeatOne === true,
   };
 }

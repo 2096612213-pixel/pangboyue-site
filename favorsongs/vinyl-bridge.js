@@ -96,7 +96,8 @@
     }
   }
 
-  function seekTrackTo(seconds) {
+  let programmaticDesktopSeek = false;
+  function seekTrackTo(seconds, {fromSync = false} = {}) {
     if (!selected || !Number.isFinite(Number(seconds))) return;
     const dur = (Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : (typeof duration === 'number' && duration > 0 ? duration : 0));
     if (!audioEl.getAttribute('src')) {
@@ -106,6 +107,7 @@
       return;
     }
     if (dur <= 0) return;
+    if (fromSync) programmaticDesktopSeek = true;
     const target = Math.max(0, Math.min(dur, Number(seconds)));
     const resume = Boolean(transport.intent || !audioEl.paused);
     if (typeof seekTo === 'function') seekTo(target, resume);
@@ -117,19 +119,20 @@
     if (!selected || !Number.isFinite(Number(seconds))) return;
     const dur = (Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : (typeof duration === 'number' && duration > 0 ? duration : 0));
     if (!audioEl.getAttribute('src') || dur <= 0) {
-      seekTrackTo(seconds);
+      seekTrackTo(seconds, {fromSync: true});
       return;
     }
     const target = Math.max(0, Math.min(dur - 0.05, Number(seconds)));
     if (transport.state === 'playing' && !transport.busy && resume) {
+      programmaticDesktopSeek = true;
       transport.managedSeek = true;
       transport.resumeTime = target;
-      try { audioEl.currentTime = target; } catch {}
+      try { audioEl.currentTime = target; } catch { programmaticDesktopSeek = false; }
       if (typeof syncFromMedia === 'function') syncFromMedia();
       updateSystemPositionState();
       return;
     }
-    seekTrackTo(target);
+    seekTrackTo(target, {fromSync: true});
   }
 
   function setPlaybackRate(rate = 1) {
@@ -299,8 +302,11 @@
       let pendingPosition = Number.isFinite(song.startAt) ? Math.max(0, song.startAt) : 0;
       const applyPosition = () => {
         if (!valid()) return;
-        if (pendingPosition > 0 && Number.isFinite(audioEl.duration)) {
-          const target = Math.min(pendingPosition, Math.max(0, audioEl.duration - .1));
+        const liveTarget = typeof song.liveStartAt === 'function' ? song.liveStartAt(audioEl.duration) : null;
+        const desired = Number.isFinite(liveTarget) ? Math.max(0, liveTarget) : pendingPosition;
+        if (desired > 0 && Number.isFinite(audioEl.duration)) {
+          const target = Math.min(desired, Math.max(0, audioEl.duration - .1));
+          programmaticDesktopSeek = true;
           transport.managedSeek = true; transport.resumeTime = target; audioEl.currentTime = target;
           syncFromMedia();
         }
@@ -325,7 +331,9 @@
       audioEl.addEventListener('timeupdate', () => savePosition(false), {signal});
       for (const type of ['pause','seeked','ended']) audioEl.addEventListener(type, () => savePosition(true), {signal});
       audioEl.addEventListener('seeked', () => {
-        if (valid() && !transport.priming && pendingPosition <= 0) {
+        const wasProgrammatic = programmaticDesktopSeek;
+        programmaticDesktopSeek = false;
+        if (!wasProgrammatic && valid() && !transport.priming && pendingPosition <= 0) {
           const pos = transport.busy && Number.isFinite(transport.resumeTime) ? transport.resumeTime : (audioEl.currentTime || 0);
           window.dispatchEvent(new CustomEvent('playlistseeked', {detail: {file: song.file, position: pos}}));
         }

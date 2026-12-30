@@ -35,7 +35,7 @@ export function createVinylPlayer({onState, onNavigate, onPreferences, onMultiSy
         if (latestSyncInfo) playerAPI.setMultiSync?.(latestSyncInfo);
         resolve(playerAPI);
       }, {once:true});
-      frame.src = new URL('./vinyl-player.html?v=1c3ed320f85c', import.meta.url).href;
+      frame.src = new URL('./vinyl-player.html?v=2eb6f62e32b2', import.meta.url).href;
       stage.append(frame);
     });
     return pending;
@@ -68,8 +68,8 @@ export function createVinylPlayer({onState, onNavigate, onPreferences, onMultiSy
     play() { playerAPI?.play?.(); },
     toggle() { playerAPI?.toggle?.(); },
     pause() { playerAPI?.pause?.(); },
-    seekTo(seconds) { playerAPI?.seekTo?.(seconds); },
-    seekSilent(seconds, resume) { if (playerAPI?.seekSilent) playerAPI.seekSilent(seconds, resume); else playerAPI?.seekTo?.(seconds); },
+    seekTo(seconds, opts) { playerAPI?.seekTo?.(seconds, opts); },
+    seekSilent(seconds, resume) { if (playerAPI?.seekSilent) playerAPI.seekSilent(seconds, resume); else playerAPI?.seekTo?.(seconds, {fromSync: true}); },
     seekBy(delta) { playerAPI?.seekBy?.(delta); },
     save() { frame?.contentWindow?.vinylPlayer?.save(); },
     destroy() {
