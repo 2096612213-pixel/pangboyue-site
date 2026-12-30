@@ -170,6 +170,8 @@ function rememberSelection(song) {
 }
 function rememberDesktopPreferences(detail) {
   if (detail.file !== null && detail.file !== preferences.get().file) return;
+  const prevRepeatOne = Boolean(preferences.get().repeatOne);
+  const isPositionSave = detail.file !== null && Number.isFinite(detail.position);
   const patch = {};
   if (typeof detail.repeatOne === 'boolean') {
     patch.repeatOne = detail.repeatOne;
@@ -182,12 +184,14 @@ function rememberDesktopPreferences(detail) {
       }
     }
   }
-  if (detail.file !== null && Number.isFinite(detail.position)) patch.position = detail.position;
+  if (isPositionSave) patch.position = detail.position;
   preferences.update(patch);
   mobileRepeat = preferences.get().repeatOne;
   document.querySelector('#idle-btn-repeat')?.setAttribute('aria-pressed', String(mobileRepeat));
   refreshMobileControls();
-  if (typeof detail.repeatOne === 'boolean') multiSync?.notifyLocalAction('repeat');
+  if (!isPositionSave && typeof detail.repeatOne === 'boolean' && detail.repeatOne !== prevRepeatOne) {
+    multiSync?.notifyLocalAction('repeat');
+  }
 }
 function flushPreferences() {
   preferences.update({query: document.querySelector('#song-query').value, sort: sortMode});

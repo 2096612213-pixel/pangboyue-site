@@ -1092,7 +1092,7 @@ function createPlaylistPreferences(files, storage) {
 // 2. 元数据就绪实时重算目标点：消除 5G 加载原音质音频首包耗时（0.5~2s）造成的起步落后；
 // 3. 单步迟滞锁相环（Hysteresis PLL）：严禁高频反复改写 iOS AVPlayer 的 playbackRate 或周期心跳强行 seek，一次平滑贴合进 20ms 后完全放手原生硬件解码。
 
-const SYNC_CODE_VERSION = 'diag-20261230-2';
+const SYNC_CODE_VERSION = 'diag-20261230-3';
 const SYNC_ROOM_KEY = 'favorite-playlist-sync-room-v1';
 const SYNC_LOG_STORAGE_KEY = 'favorite-playlist-sync-diag-log-v1';
 const MAX_LOG_ENTRIES = 500;
@@ -1623,7 +1623,9 @@ function createMultiDeviceSync(adapter) {
 
   function applyRoomStateImmediate(incoming, { forceSeek = false } = {}) {
     if (!active || !incoming) return;
-    const prevFile = roomState?.file;
+    const now = performance.now();
+    const prevState = roomState;
+    const prevFile = prevState?.file;
     localSeq = Math.max(localSeq, incoming.seq || 0);
     roomState = incoming;
     clearTimeout(joinDecisionTimer);
@@ -1631,9 +1633,32 @@ function createMultiDeviceSync(adapter) {
 
     // 仅在周期心跳到来且本机已在播放同一首歌时：只刷新时间锚点供 PLL 平滑参考，绝不强行打断音频流重做 seek！
     const snap = adapter.getSnapshot();
-    if (incoming.action === 'heartbeat' && snap.file === incoming.file && Boolean(snap.playing) === Boolean(incoming.playing)) {
+    const sameTrackAndPlaying = snap.file === incoming.file && Boolean(snap.playing) === Boolean(incoming.playing);
+    if (incoming.action === 'heartbeat' && sameTrackAndPlaying) {
       emitUI();
       return;
+    }
+
+    // 重复或无实质变化的远端指令（非显式 seek/push，且曲目、播放状态与时间线均未变化，或仅为 repeat 切换）：
+    // 不得重置 playbackRate 或强制 seek，仅在 repeatOne 有变化时同步开关状态。
+    const isExplicitSeek = incoming.action === 'seek' || incoming.action === 'push';
+    if (!isExplicitSeek && sameTrackAndPlaying && prevState && prevState.file === incoming.file && Boolean(prevState.playing) === Boolean(incoming.playing)) {
+      const prevTarget = computeTargetPos(prevState, snap.duration);
+      const nextTarget = computeTargetPos(incoming, snap.duration);
+      const timelineUnchanged = Math.abs(nextTarget - prevTarget) < 0.35;
+      if (incoming.action === 'repeat' || timelineUnchanged) {
+        if (typeof incoming.repeatOne === 'boolean' && incoming.repeatOne !== Boolean(prevState.repeatOne)) {
+          adapter.applyRemote({
+            file: incoming.file,
+            playing: incoming.playing,
+            position: snap.position,
+            repeatOne: incoming.repeatOne,
+            forceSeek: false,
+          });
+        }
+        emitUI();
+        return;
+      }
     }
 
     const targetPos = computeTargetPos(incoming, snap.file === incoming.file ? snap.duration : 0);
@@ -2345,6 +2370,8 @@ function rememberSelection(song) {
 }
 function rememberDesktopPreferences(detail) {
   if (detail.file !== null && detail.file !== preferences.get().file) return;
+  const prevRepeatOne = Boolean(preferences.get().repeatOne);
+  const isPositionSave = detail.file !== null && Number.isFinite(detail.position);
   const patch = {};
   if (typeof detail.repeatOne === 'boolean') {
     patch.repeatOne = detail.repeatOne;
@@ -2357,12 +2384,14 @@ function rememberDesktopPreferences(detail) {
       }
     }
   }
-  if (detail.file !== null && Number.isFinite(detail.position)) patch.position = detail.position;
+  if (isPositionSave) patch.position = detail.position;
   preferences.update(patch);
   mobileRepeat = preferences.get().repeatOne;
   document.querySelector('#idle-btn-repeat')?.setAttribute('aria-pressed', String(mobileRepeat));
   refreshMobileControls();
-  if (typeof detail.repeatOne === 'boolean') multiSync?.notifyLocalAction('repeat');
+  if (!isPositionSave && typeof detail.repeatOne === 'boolean' && detail.repeatOne !== prevRepeatOne) {
+    multiSync?.notifyLocalAction('repeat');
+  }
 }
 function flushPreferences() {
   preferences.update({query: document.querySelector('#song-query').value, sort: sortMode});
