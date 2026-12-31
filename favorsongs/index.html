@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 
 <head>
-  <link rel="modulepreload" href="playlist.bundle.js?v=4b9521a03246">
+  <link rel="modulepreload" href="playlist.bundle.js?v=4c7c5d313d3f">
   <meta name="description" content="庞博约最爱的歌曲列表与播放器。">
   <link rel="canonical" href="https://pangboyue.com/favorsongs/">
   <link rel="icon" type="image/x-icon" href="../favicon.ico">
@@ -752,6 +752,30 @@
   font-size: 12px;
   white-space: nowrap;
 }
+.multi-sync-offset-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+.multi-sync-offset-row label {
+  color: #b4ada1;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.multi-sync-offset-slider {
+  flex: 1;
+  min-width: 0;
+  accent-color: #d6b988;
+  cursor: pointer;
+}
+.multi-sync-offset-val {
+  min-width: 44px;
+  text-align: right;
+  color: #f5efe4;
+  font: 600 11px/1 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
 .multi-sync-room-input {
   flex: 1;
   min-width: 0;
@@ -1071,12 +1095,18 @@
       <input class="multi-sync-room-input" id="multi-sync-room" type="text" maxlength="12" value="1337" spellcheck="false" autocomplete="off" aria-label="同播频道码">
       <button class="multi-sync-btn-sm" id="multi-sync-copy" type="button">复制链接</button>
     </div>
+    <div class="multi-sync-offset-row">
+      <label for="multi-sync-offset">延迟微调</label>
+      <input class="multi-sync-offset-slider" id="multi-sync-offset" type="range" min="-300" max="300" step="10" value="0" aria-label="本机手动延迟微调（毫秒）">
+      <span class="multi-sync-offset-val" id="multi-sync-offset-val">0ms</span>
+      <button class="multi-sync-btn-sm" id="multi-sync-offset-reset" type="button">归零</button>
+    </div>
     <div class="multi-sync-actions">
       <button id="multi-sync-push" type="button">以此设备为准</button>
       <button class="primary-toggle" id="multi-sync-toggle" type="button" data-active="false">开启同播</button>
     </div>
     <details class="multi-sync-debug" id="multi-sync-debug" open>
-      <summary>诊断面板 <span class="debug-ver" id="multi-sync-ver">sync-20261230-5</span></summary>
+      <summary>诊断面板 <span class="debug-ver" id="multi-sync-ver">sync-20261231-6</span></summary>
       <pre class="multi-sync-diag-grid" id="multi-sync-diag">等待开启同播…</pre>
       <div class="multi-sync-debug-actions">
         <button id="multi-sync-copy-log" type="button">复制全部日志</button>
@@ -1089,7 +1119,7 @@
   <button class="debug-log-trigger" id="debug-log-trigger" type="button" hidden>日志</button>
   <aside class="debug-log-panel" id="debug-log-panel" role="dialog" aria-modal="false" aria-label="同播诊断日志面板" hidden>
     <div class="debug-log-head">
-      <strong>诊断日志 · <span id="debug-log-ver">sync-20261230-5</span></strong>
+      <strong>诊断日志 · <span id="debug-log-ver">sync-20261231-6</span></strong>
       <button class="multi-sync-close" id="debug-log-close" type="button" aria-label="关闭日志面板" title="关闭日志面板">✕</button>
     </div>
     <pre class="multi-sync-diag-grid" id="debug-log-summary">加载中…</pre>
@@ -1119,7 +1149,7 @@
     <button class="playlist-consent-allow" id="allow-playlist-storage" type="button">允许存储</button>
   </aside>
 
-  <script type="module" src="playlist.bundle.js?v=4b9521a03246"></script>
+  <script type="module" src="playlist.bundle.js?v=4c7c5d313d3f"></script>
 </body>
 
 </html>

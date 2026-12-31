@@ -324,7 +324,7 @@ async function selectDesktopSong(song, {restore = false, navigation = false, fro
   if (!restore && !fromSync) multiSync?.notifyLocalAction('track-manual');
   try {
     if (desktopPlayer) { desktopPlayer.select(playbackSong(song), {autoplay: !restore}); return; }
-    desktopModule ||= import('./vinyl-desktop.js?v=c02f0163df36');
+    desktopModule ||= import('./vinyl-desktop.js?v=07a6a65cd0bf');
     let loadTimer;
     const {createVinylPlayer} = await Promise.race([desktopModule, new Promise((_, reject) => {
       loadTimer = setTimeout(() => reject(Error('播放器加载超时，请重试')), 30000);
@@ -1424,6 +1424,9 @@ const syncVerEl = document.querySelector('#multi-sync-ver');
 const syncCopyLogBtn = document.querySelector('#multi-sync-copy-log');
 const syncClearLogBtn = document.querySelector('#multi-sync-clear-log');
 const syncFallbackText = document.querySelector('#multi-sync-fallback-text');
+const syncOffsetSlider = document.querySelector('#multi-sync-offset');
+const syncOffsetVal = document.querySelector('#multi-sync-offset-val');
+const syncOffsetResetBtn = document.querySelector('#multi-sync-offset-reset');
 
 const debugMode = new URLSearchParams(location.search).get('debug') === '1';
 const debugTriggerBtn = document.querySelector('#debug-log-trigger');
@@ -1441,21 +1444,21 @@ function formatDiagReadout(d) {
   if (!d) return '等待开启同播…';
   const a = d.anchor;
   const anchorLine = a
-    ? `v${a.seq} (${a.action || '-'}) ${a.anchorPos}s ${a.playing ? '播' : '停'} age=${a.anchorAgeSec}s src=${a.isSelf ? '本机' : a.senderId}`
+    ? `v${a.seq} (${a.action || '-'}) ${a.anchorPos}s ${a.playing ? '播' : '停'} age=${a.anchorAgeSec}s src=${a.isSelf ? '本机' : `${a.senderId}(${a.senderKind || '?'})`}`
     : '无锚点';
-  const rttLine = `活跃=${d.rttMs ?? '-'}ms | peer=${d.peerBestRttMs ?? '-'}ms | srv=${d.serverBestRttMs ?? '-'}ms`;
+  const rttLine = `服务器RTT=${d.serverBestRttMs ?? '-'}ms | 偏移=${d.serverOffsetMs ?? '-'}ms`;
   const modeTag = d.noCorrectMode
     ? '1.0不纠偏测试'
     : d.correctionHalted
       ? `已熔断(${d.haltReason})`
       : d.rateDisabled
-        ? `仅seek(补偿${d.seekCompMs}ms,连败${d.consecutiveSeekFailures}/3)`
-        : `seek+微变速(补偿${d.seekCompMs}ms,连败${d.consecutiveSeekFailures}/3)`;
+        ? `手机基准/仅seek(补偿${d.seekCompMs}ms)`
+        : `桌面微变速对齐(补偿${d.seekCompMs}ms)`;
+  const offSign = d.manualOffsetMs > 0 ? `+${d.manualOffsetMs}` : `${d.manualOffsetMs ?? 0}`;
   return (
     `版本: ${d.codeVersion} (${flowLayout.matches ? '手机' : '电脑'}/${audioQuality}/${d.clientId})\n` +
-    `策略: ${modeTag} | Blob=${d.blobState}\n` +
-    `钟差: ${d.clockOffsetMs}ms (${d.clockSource}, srvOff=${d.serverOffsetMs ?? '-'}ms)\n` +
-    `RTT : ${rttLine}\n` +
+    `状态: ${d.fsmState || '-'} | ${modeTag} | 微调=${offSign}ms | Blob=${d.blobState}\n` +
+    `时钟: ${d.clockSource} (${rttLine})\n` +
     `锚点: ${anchorLine}\n` +
     `进度: 目标=${d.targetPos ?? '-'}s / 实际=${d.actualPos}s (差=${d.driftMs}ms, ${d.playbackRate}x)\n` +
     `缓冲: readyState=${d.readyState} | 余量=${d.bufferedAheadSec}s\n` +
@@ -1471,6 +1474,13 @@ function refreshDebugWidgets(diagnostics) {
   if (syncDiagEl) syncDiagEl.textContent = text;
   if (debugVerEl) debugVerEl.textContent = `${d.codeVersion} · ${audioQuality}`;
   if (debugSummaryEl) debugSummaryEl.textContent = text;
+  if (syncOffsetSlider && document.activeElement !== syncOffsetSlider) {
+    syncOffsetSlider.value = String(d.manualOffsetMs ?? 0);
+  }
+  if (syncOffsetVal) {
+    const v = d.manualOffsetMs ?? 0;
+    syncOffsetVal.textContent = `${v > 0 ? '+' : ''}${v}ms`;
+  }
   if (debugNoCorrectBtn) {
     debugNoCorrectBtn.textContent = d.noCorrectMode ? '1.0不纠偏: 开' : '1.0不纠偏: 关';
   }
@@ -1839,6 +1849,20 @@ function clearAllDiagLogs() {
 
 syncCopyLogBtn?.addEventListener('click', () => copyDiagLog(syncCopyLogBtn, syncFallbackText));
 syncClearLogBtn?.addEventListener('click', clearAllDiagLogs);
+syncOffsetSlider?.addEventListener('input', () => {
+  const v = multiSync.setManualOffsetMs(Number(syncOffsetSlider.value));
+  if (syncOffsetVal) syncOffsetVal.textContent = `${v > 0 ? '+' : ''}${v}ms`;
+});
+syncOffsetResetBtn?.addEventListener('click', () => {
+  const v = multiSync.setManualOffsetMs(0);
+  if (syncOffsetSlider) syncOffsetSlider.value = String(v);
+  if (syncOffsetVal) syncOffsetVal.textContent = '0ms';
+});
+if (syncOffsetSlider && syncOffsetVal) {
+  const initOff = multiSync.getManualOffsetMs();
+  syncOffsetSlider.value = String(initOff);
+  syncOffsetVal.textContent = `${initOff > 0 ? '+' : ''}${initOff}ms`;
+}
 debugCopyBtn?.addEventListener('click', () => copyDiagLog(debugCopyBtn, debugFallbackText));
 debugDlBtn?.addEventListener('click', downloadDiagLog);
 debugClearBtn?.addEventListener('click', clearAllDiagLogs);

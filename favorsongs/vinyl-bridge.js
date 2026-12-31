@@ -337,7 +337,9 @@
     if (autoplay) ensureMediaConnection().catch(() => {});
     try {
       const url = new URL(requestedURL);
-      if (url.origin !== location.origin || !url.pathname.startsWith(new URL('./', location.href).pathname)) throw Error('无效的歌曲地址');
+      const isSameOriginBlob = url.protocol === 'blob:' && url.origin === location.origin;
+      const isSameOriginSong = url.origin === location.origin && url.pathname.startsWith(new URL('./', location.href).pathname);
+      if (!isSameOriginBlob && !isSameOriginSong) throw Error('无效的歌曲地址');
       currentTrackMeta = {title:title.trim(), artist, album:''};
       // Let the media engine stream/range-request the original URL. Never gate
       // playback on downloading a complete MP3 or on a lyrics service response.

@@ -202,6 +202,30 @@
   font-size: 12px;
   white-space: nowrap;
 }
+.multi-sync-offset-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+.multi-sync-offset-row label {
+  color: #b4ada1;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.multi-sync-offset-slider {
+  flex: 1;
+  min-width: 0;
+  accent-color: #d6b988;
+  cursor: pointer;
+}
+.multi-sync-offset-val {
+  min-width: 44px;
+  text-align: right;
+  color: #f5efe4;
+  font: 600 11px/1 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
 .multi-sync-room-input {
   flex: 1;
   min-width: 0;
