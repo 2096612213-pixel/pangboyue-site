@@ -330,9 +330,57 @@ no 既然选了外院的 就是要选工科考的难的 有区分度的 考高�
   你的浏览器不支持视频播放，可<a href="/thoughts/2026-W53/media/2026-12-30-video-07.mp4?v=288b9d2c2760">打开视频</a>观看。
 </video>
 
+## 2026-12-31
 
+<img src="/thoughts/2026-W53/media/2026-12-31-01.jpg" alt="12 月 31 日图片 1" width="946" height="2048" loading="lazy" decoding="async">
 
+<img src="/thoughts/2026-W53/media/2026-12-31-02.jpg" alt="12 月 31 日图片 2" width="2048" height="1536" loading="lazy" decoding="async">
 
+<video controls playsinline preload="none" width="1280" height="720" poster="/thoughts/2026-W53/media/2026-12-31-video-01-poster.jpg" aria-label="12月31日分享视频 1">
+  <source src="/thoughts/2026-W53/media/2026-12-31-video-01.mp4?v=73f886320bb3" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W53/media/2026-12-31-video-01.mp4?v=73f886320bb3">打开视频</a>观看。
+</video>
 
+<video controls playsinline preload="none" width="1280" height="720" poster="/thoughts/2026-W53/media/2026-12-31-video-02-poster.jpg" aria-label="12月31日分享视频 2">
+  <source src="/thoughts/2026-W53/media/2026-12-31-video-02.mp4?v=410897c0d5b4" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W53/media/2026-12-31-video-02.mp4?v=410897c0d5b4">打开视频</a>观看。
+</video>
 
+<img src="/thoughts/2026-W53/media/2026-12-31-03.jpg" alt="12 月 31 日图片 3" width="2048" height="1536" loading="lazy" decoding="async">
 
+<img src="/thoughts/2026-W53/media/2026-12-31-04.jpg" alt="12 月 31 日图片 4" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-05.jpg" alt="12 月 31 日图片 5" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-06.jpg" alt="12 月 31 日图片 6" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-07.jpg" alt="12 月 31 日图片 7" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-08.jpg" alt="12 月 31 日图片 8" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-09.jpg" alt="12 月 31 日图片 9" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-10.jpg" alt="12 月 31 日图片 10" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-11.jpg" alt="12 月 31 日图片 11" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-12.jpg" alt="12 月 31 日图片 12" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-13.jpg" alt="12 月 31 日图片 13" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-14.jpg" alt="12 月 31 日图片 14" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-15.jpg" alt="12 月 31 日图片 15" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-16.jpg" alt="12 月 31 日图片 16" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-17.jpg" alt="12 月 31 日图片 17" width="2048" height="1536" loading="lazy" decoding="async">
+
+<img src="/thoughts/2026-W53/media/2026-12-31-18.jpg" alt="12 月 31 日图片 18" width="2048" height="1536" loading="lazy" decoding="async">
+
+<video controls playsinline preload="none" width="720" height="1280" poster="/thoughts/2026-W53/media/2026-12-31-video-03-poster.jpg" aria-label="12月31日分享视频 3">
+  <source src="/thoughts/2026-W53/media/2026-12-31-video-03.mp4?v=81e610e14648" type="video/mp4">
+  你的浏览器不支持视频播放，可<a href="/thoughts/2026-W53/media/2026-12-31-video-03.mp4?v=81e610e14648">打开视频</a>观看。
+</video>
+
+<img src="/thoughts/2026-W53/media/2026-12-31-19.jpg" alt="12 月 31 日图片 19" width="946" height="2048" loading="lazy" decoding="async">
